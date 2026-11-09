@@ -394,6 +394,23 @@ export interface CategoryRankingReport {
   items: CategoryRankingItem[];
 }
 
+// One tag and every category it may be combined with. Tags and categories
+// both hang off a transaction and never off each other, so this pairing is
+// whatever the data happens to contain — see
+// backend/app/services/reports_service.py's get_tag_category_links and the
+// rules built on top of it in lib/tagCategoryFilter.ts.
+export interface TagCategoryLink {
+  tag_id: number;
+  tag_name: string;
+  category_ids: number[];
+}
+
+export interface TagCategoryLinksReport {
+  start_date: string | null;
+  end_date: string | null;
+  items: TagCategoryLink[];
+}
+
 export interface Goal {
   id: number;
   name: string;

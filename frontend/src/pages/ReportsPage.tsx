@@ -9,12 +9,13 @@ import { CategorySpendingChart } from "@/components/reports/CategorySpendingChar
 import { TransactionsTable } from "@/components/transactions/TransactionsTable";
 import { TransactionFormModal } from "@/components/transactions/TransactionFormModal";
 import { useCategories } from "@/hooks/useCategories";
-import { useCategoryRanking, useCategorySpendingReport } from "@/hooks/useReports";
+import { useCategoryRanking, useCategorySpendingReport, useTagCategoryLinks } from "@/hooks/useReports";
 import { useDeleteTransaction, useTransactions, useTransactionYears } from "@/hooks/useTransactions";
 import type { TransactionSort } from "@/api/transactions";
 import { computeRange, type CustomYearRange, type RangePreset } from "@/lib/dateRange";
 import { useTranslation } from "@/lib/i18n";
 import { buildHierarchicalCategories, categoryOptionLabel } from "@/lib/categoryLabels";
+import { categoryIdsForTag, reconcileTagSelection, tagsForCategory } from "@/lib/tagCategoryFilter";
 import type { Transaction } from "@/types";
 
 const PAGE_SIZE = 20;
@@ -31,6 +32,10 @@ export function ReportsPage() {
   const { data: categories } = useCategories();
   const { data: years } = useTransactionYears();
   const [categoryId, setCategoryId] = useState<number | null>(null);
+  // Tags are orthogonal to categories — both live on the transaction — so
+  // this filter intersects with the category rather than replacing it, and
+  // the two pickers narrow each other down to pairs that really exist.
+  const [tagId, setTagId] = useState<number | null>(null);
   const [range, setRange] = useState<RangePreset>("all");
   const [customRange, setCustomRange] = useState<CustomYearRange>({
     fromYear: now.getFullYear(),
@@ -49,10 +54,37 @@ export function ReportsPage() {
   }, [categories, categoryId]);
 
   const { startDate, endDate } = computeRange(range, customRange);
-  const { data: ranking, isLoading: isRankingLoading } = useCategoryRanking("expense", startDate, endDate);
-  const { data: report, isLoading: isReportLoading } = useCategorySpendingReport(categoryId, startDate, endDate);
+  // Which (tag, category) pairs exist in this period — the map both pickers
+  // below read. Scoped to the period on purpose: a tag whose transactions
+  // all fall outside the range would chart nothing if it were offered.
+  const { data: links } = useTagCategoryLinks(startDate, endDate);
+  const tagLinks = links?.items;
+
+  // Changing the period can strand a tag that no longer belongs to the
+  // selected category (clicking never can — see lib/tagCategoryFilter.ts),
+  // so the tag the queries actually use is the reconciled one. Until the map
+  // has loaded there is nothing to validate against, and the selection is
+  // taken at face value rather than wrongly discarded.
+  const effectiveTagId = tagLinks ? reconcileTagSelection(tagLinks, categoryId, tagId) : tagId;
+  useEffect(() => {
+    if (effectiveTagId !== tagId) setTagId(effectiveTagId);
+  }, [effectiveTagId, tagId]);
+
+  const { data: ranking, isLoading: isRankingLoading } = useCategoryRanking(
+    "expense",
+    startDate,
+    endDate,
+    effectiveTagId ?? undefined
+  );
+  const { data: report, isLoading: isReportLoading } = useCategorySpendingReport(
+    categoryId,
+    startDate,
+    endDate,
+    effectiveTagId ?? undefined
+  );
   const { data: transactions, isLoading: isTransactionsLoading } = useTransactions({
     category_id: categoryId ?? undefined,
+    tag_id: effectiveTagId ?? undefined,
     start_date: startDate,
     end_date: endDate,
     sort,
@@ -61,15 +93,29 @@ export function ReportsPage() {
   });
   const deleteTransaction = useDeleteTransaction();
 
+  // With a tag selected the category picker only offers the categories that
+  // tag was actually used in. null means "no tag, no restriction" — an empty
+  // set would mean the opposite, so the two must not be conflated.
+  const allowedCategoryIds = tagLinks ? categoryIdsForTag(tagLinks, effectiveTagId) : null;
+  const visibleCategories = (categories ?? []).filter(
+    (category) => allowedCategoryIds === null || allowedCategoryIds.has(category.id)
+  );
+  // The mirror image: the tag picker offers the tags used on the selected
+  // category. "All tags" is added in the markup and never filtered out — it
+  // is the way back out of a narrow pair.
+  const tagOptions = tagLinks ? tagsForCategory(tagLinks, categoryId) : [];
+
   // Hierarchical within each group (a subcategory right under its own
   // parent, indented) — a bare "Sweets" option next to top-level categories
-  // reads as if it were one itself.
+  // reads as if it were one itself. Built from the filtered list, so a
+  // subcategory whose parent the tag filter removed is promoted to a root
+  // instead of vanishing with it.
   const expenseCategories = buildHierarchicalCategories(
-    categories?.filter((category) => category.kind === "expense") ?? [],
+    visibleCategories.filter((category) => category.kind === "expense"),
     language
   );
   const incomeCategories = buildHierarchicalCategories(
-    categories?.filter((category) => category.kind === "income") ?? [],
+    visibleCategories.filter((category) => category.kind === "income"),
     language
   );
   const totalPages = transactions ? Math.max(1, Math.ceil(transactions.total / PAGE_SIZE)) : 1;
@@ -88,35 +134,65 @@ export function ReportsPage() {
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="max-w-xs flex-1">
-          <Label htmlFor="report-category">{t("reports.categoryLabel")}</Label>
-          <Select
-            id="report-category"
-            value={categoryId ?? ""}
-            onChange={(event) => {
-              setCategoryId(Number(event.target.value));
-              setPage(1);
-            }}
-          >
-            {expenseCategories.length > 0 && (
-              <optgroup label={t("reports.expenseGroup")}>
-                {expenseCategories.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {categoryOptionLabel(category)}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            {incomeCategories.length > 0 && (
-              <optgroup label={t("reports.incomeGroup")}>
-                {incomeCategories.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {categoryOptionLabel(category)}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </Select>
+        <div className="flex flex-col gap-3 sm:flex-1 sm:flex-row sm:items-end">
+          <div className="w-full sm:max-w-xs sm:flex-1">
+            <Label htmlFor="report-category">{t("reports.categoryLabel")}</Label>
+            <Select
+              id="report-category"
+              value={categoryId ?? ""}
+              onChange={(event) => {
+                setCategoryId(Number(event.target.value));
+                setPage(1);
+              }}
+            >
+              {expenseCategories.length > 0 && (
+                <optgroup label={t("reports.expenseGroup")}>
+                  {expenseCategories.map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {categoryOptionLabel(category)}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {incomeCategories.length > 0 && (
+                <optgroup label={t("reports.incomeGroup")}>
+                  {incomeCategories.map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {categoryOptionLabel(category)}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </Select>
+          </div>
+          <div className="w-full sm:max-w-[13rem] sm:flex-1">
+            <Label htmlFor="report-tag">{t("reports.tagLabel")}</Label>
+            <Select
+              id="report-tag"
+              value={effectiveTagId ?? ""}
+              // No tag has ever been used on this category, so there is
+              // nothing to pick — "Нет тегов" says so instead of an empty list.
+              disabled={tagOptions.length === 0}
+              className="disabled:cursor-not-allowed disabled:opacity-60"
+              onChange={(event) => {
+                setTagId(event.target.value === "" ? null : Number(event.target.value));
+                setPage(1);
+              }}
+            >
+              {tagOptions.length === 0 ? (
+                <option value="">{t("reports.tagNone")}</option>
+              ) : (
+                <>
+                  <option value="">{t("reports.tagAll")}</option>
+                  {tagOptions.map((tag) => (
+                    <option key={tag.id} value={tag.id}>
+                      {tag.name}
+                    </option>
+                  ))}
+                </>
+              )}
+            </Select>
+          </div>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <PillSelector

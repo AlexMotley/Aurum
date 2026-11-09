@@ -25,6 +25,11 @@ function useInvalidateAfterTransactionChange() {
     queryClient.invalidateQueries({ queryKey: ["net-worth-summary"] });
     queryClient.invalidateQueries({ queryKey: ["category-spending-report"] });
     queryClient.invalidateQueries({ queryKey: ["category-ranking"] });
+    // Editing a transaction's tags or category changes which (tag, category)
+    // pairs exist, and the Reports page filters its two dropdowns by them —
+    // a stale map would keep offering a pair that no longer has anything
+    // behind it.
+    queryClient.invalidateQueries({ queryKey: ["tag-category-links"] });
     queryClient.invalidateQueries({ queryKey: ["budget-status"] });
     queryClient.invalidateQueries({ queryKey: ["financial-alerts"] });
     queryClient.invalidateQueries({ queryKey: ["advice"] });

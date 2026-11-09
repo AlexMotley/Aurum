@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.category import Category
 from app.models.enums import TransactionType
+from app.models.tag import Tag
 from app.models.transaction import Transaction, TransactionSplit
 
 
@@ -66,6 +67,7 @@ async def raw_category_contributions(
     transaction_type: TransactionType,
     start_date: date_ | None,
     end_date: date_ | None,
+    tag_id: int | None = None,
 ) -> list[tuple[int, int, Decimal]]:
     """(transaction_id, category_id, amount) for every category a
     transaction of this type/date-range contributed to. A plain transaction
@@ -73,6 +75,11 @@ async def raw_category_contributions(
     per split line — never both for the same transaction, since a
     transaction is either plain (category_id set, no splits) or split
     (category_id NULL, 2+ splits), enforced at write time.
+
+    `tag_id` narrows this to transactions carrying that tag. It filters
+    whole transactions, not split lines: a tag belongs to the transaction,
+    so a tagged split contributes every one of its lines, exactly as an
+    untagged one would.
 
     Public (not just used by rollup_spending_by_top_level_category below):
     services/diagrams.py's SUBCATEGORY dimension wants these leaf-level
@@ -92,6 +99,12 @@ async def raw_category_contributions(
     if end_date is not None:
         plain_stmt = plain_stmt.where(Transaction.date <= end_date)
         split_stmt = split_stmt.where(Transaction.date <= end_date)
+    if tag_id is not None:
+        # EXISTS over the join table, the same predicate routes/transactions.py
+        # filters its list with — a join would multiply rows for a
+        # transaction carrying several tags and double its amount.
+        plain_stmt = plain_stmt.where(Transaction.tags.any(Tag.id == tag_id))
+        split_stmt = split_stmt.where(Transaction.tags.any(Tag.id == tag_id))
 
     plain_rows = (await session.execute(plain_stmt)).all()
     split_rows = (await session.execute(split_stmt)).all()
@@ -104,12 +117,18 @@ async def rollup_spending_by_top_level_category(
     transaction_type: TransactionType,
     start_date: date_ | None = None,
     end_date: date_ | None = None,
+    tag_id: int | None = None,
 ) -> list[CategoryRollupItem]:
     """Every top-level category's total for the period, sorted by amount
     desc (category sort_order as tiebreak — same order the SQL-only version
-    used to produce)."""
+    used to produce). `tag_id` narrows it to one tag's transactions, which
+    turns the ranking into "which categories this tag cost the most in"."""
     contributions = await raw_category_contributions(
-        session, transaction_type=transaction_type, start_date=start_date, end_date=end_date
+        session,
+        transaction_type=transaction_type,
+        start_date=start_date,
+        end_date=end_date,
+        tag_id=tag_id,
     )
     if not contributions:
         return []

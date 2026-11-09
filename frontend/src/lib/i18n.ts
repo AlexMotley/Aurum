@@ -383,6 +383,9 @@ const ru = {
   "reports.categoryBreakdownTotalLabel": "Итого",
 
   "reports.categoryLabel": "Категория",
+  "reports.tagLabel": "Тег",
+  "reports.tagAll": "Все теги",
+  "reports.tagNone": "Нет тегов",
   "reports.expenseGroup": "Расходы",
   "reports.incomeGroup": "Доходы",
   "reports.rangeAll": "Всё время",
@@ -957,6 +960,9 @@ const en: Record<keyof typeof ru, string> = {
   "reports.categoryBreakdownTotalLabel": "Total",
 
   "reports.categoryLabel": "Category",
+  "reports.tagLabel": "Tag",
+  "reports.tagAll": "All tags",
+  "reports.tagNone": "No tags",
   "reports.expenseGroup": "Expenses",
   "reports.incomeGroup": "Income",
   "reports.rangeAll": "All time",

@@ -54,3 +54,30 @@ class CategoryRankingReport(BaseModel):
     end_date: date_ | None
     total_amount: Decimal
     items: list[CategoryRankingItem]
+
+
+class TagCategoryLink(BaseModel):
+    """One tag together with every category whose report would include that
+    tag's transactions.
+
+    Tags are not attached to categories in the schema — both live on a
+    transaction — so this relation is derived from the data that actually
+    exists, not declared. A tag therefore spans as many categories as its
+    transactions touch, which is why category_ids is routinely several ids
+    long, and the same category shows up under many tags. The Reports page
+    uses these pairs to keep its category and tag dropdowns from offering a
+    combination with nothing behind it.
+    """
+
+    tag_id: int
+    tag_name: str
+    # Includes a parent category whenever one of its subcategories is
+    # involved, because a parent's report rolls its children up (see
+    # get_category_spending_report) and must therefore accept the same tags.
+    category_ids: list[int]
+
+
+class TagCategoryLinksReport(BaseModel):
+    start_date: date_ | None
+    end_date: date_ | None
+    items: list[TagCategoryLink]

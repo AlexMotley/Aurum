@@ -20,6 +20,9 @@ export function useDeleteTag() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["tags"] });
       queryClient.invalidateQueries({ queryKey: ["transactions"] });
+      // A deleted tag disappears from every transaction it was on, so the
+      // Reports page's tag/category pairs have to be re-fetched too.
+      queryClient.invalidateQueries({ queryKey: ["tag-category-links"] });
     },
   });
 }
