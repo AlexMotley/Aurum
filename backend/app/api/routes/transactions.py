@@ -132,8 +132,26 @@ async def list_transactions(
         stmt = stmt.where(Transaction.date <= end_date)
         count_stmt = count_stmt.where(Transaction.date <= end_date)
     if account_id is not None:
-        stmt = stmt.where(Transaction.account_id == account_id)
-        count_stmt = count_stmt.where(Transaction.account_id == account_id)
+        # A transfer touches two accounts: it leaves account_id and lands on
+        # transfer_account_id. Matching the first column alone showed only
+        # the outgoing half, so an account's own list could not explain its
+        # own balance — _account_balances credits the destination exactly
+        # like this (see services/account_service.py), and so do the net
+        # worth and insights rollups.
+        #
+        # No type guard is needed: transfer_rule_violation (see
+        # schemas/transaction.py) rejects a non-transfer carrying a
+        # transfer_account_id on both create and update, and the FK is
+        # ON DELETE SET NULL, so the column is only ever non-NULL on a real
+        # transfer. Both halves live in the same row and this is an OR over
+        # two of its columns rather than a join, so nothing is listed or
+        # counted twice.
+        account_filter = or_(
+            Transaction.account_id == account_id,
+            Transaction.transfer_account_id == account_id,
+        )
+        stmt = stmt.where(account_filter)
+        count_stmt = count_stmt.where(account_filter)
     if category_id is not None:
         matching_category_ids = select(Category.id).where(
             or_(Category.id == category_id, Category.parent_id == category_id)

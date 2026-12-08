@@ -673,3 +673,148 @@ async def test_delete_transaction_cascades_its_splits(client: AsyncClient, accou
     # category filter would still find a (now-orphaned) match.
     resp = await client.get("/transactions", params={"category_id": sweets})
     assert resp.json()["total"] == 0
+
+
+# --- Filtering by account covers both halves of a transfer ---------------
+# A transfer is one row touching two accounts, and the account filter has
+# to find it from either side — otherwise an account's list contradicts the
+# balance shown next to it (services/account_service.py credits the
+# destination, so the money is there but the row explaining it was not).
+
+
+async def _second_account(client: AsyncClient) -> int:
+    resp = await client.post("/accounts", json={"name": "Savings", "type": "savings", "currency": "USD"})
+    return resp.json()["id"]
+
+
+async def test_account_filter_includes_a_transfer_arriving_on_the_account(client: AsyncClient, account_id):
+    destination = await _second_account(client)
+    await client.post(
+        "/transactions",
+        json=_txn(account_id, type="transfer", amount="50.00", category_id=None, transfer_account_id=destination),
+    )
+
+    resp = (await client.get("/transactions", params={"account_id": destination})).json()
+
+    assert resp["total"] == 1
+    assert resp["items"][0]["transfer_account_id"] == destination
+
+
+async def test_account_filter_still_includes_a_transfer_leaving_the_account(client: AsyncClient, account_id):
+    destination = await _second_account(client)
+    await client.post(
+        "/transactions",
+        json=_txn(account_id, type="transfer", amount="50.00", category_id=None, transfer_account_id=destination),
+    )
+
+    resp = (await client.get("/transactions", params={"account_id": account_id})).json()
+
+    assert resp["total"] == 1
+    assert resp["items"][0]["account_id"] == account_id
+
+
+async def test_a_transfer_is_listed_once_per_account_not_twice(client: AsyncClient, account_id):
+    """The filter ORs two columns of the same row rather than joining, so
+    neither side can duplicate the row or inflate the count."""
+    destination = await _second_account(client)
+    await client.post(
+        "/transactions",
+        json=_txn(account_id, type="transfer", amount="50.00", category_id=None, transfer_account_id=destination),
+    )
+
+    for account in (account_id, destination):
+        resp = (await client.get("/transactions", params={"account_id": account})).json()
+        assert resp["total"] == 1
+        assert len(resp["items"]) == 1
+
+
+async def test_account_filter_ignores_a_transfer_between_two_other_accounts(client: AsyncClient, account_id):
+    source = await _second_account(client)
+    destination = (await client.post("/accounts", json={"name": "Cash", "type": "cash", "currency": "USD"})).json()[
+        "id"
+    ]
+    await client.post(
+        "/transactions",
+        json=_txn(source, type="transfer", amount="50.00", category_id=None, transfer_account_id=destination),
+    )
+
+    assert (await client.get("/transactions", params={"account_id": account_id})).json()["total"] == 0
+
+
+async def test_account_filter_does_not_widen_ordinary_transactions(client: AsyncClient, account_id, categories):
+    """Only transfers have a second account. An expense on another account
+    must stay out, so the wider filter can't leak unrelated rows in."""
+    other = await _second_account(client)
+    await client.post(
+        "/transactions",
+        json=_txn(other, amount="20.00", category_id=categories["Groceries"]["id"]),
+    )
+
+    assert (await client.get("/transactions", params={"account_id": account_id})).json()["total"] == 0
+
+
+async def test_account_filter_combines_with_the_other_filters(client: AsyncClient, account_id, categories):
+    """An incoming transfer has to survive the date/type filters alongside
+    it, not bypass them."""
+    destination = await _second_account(client)
+    await client.post(
+        "/transactions",
+        json=_txn(
+            account_id,
+            type="transfer",
+            amount="50.00",
+            category_id=None,
+            date="2026-08-10",
+            transfer_account_id=destination,
+        ),
+    )
+    await client.post(
+        "/transactions",
+        json=_txn(destination, amount="20.00", category_id=categories["Groceries"]["id"], date="2026-08-11"),
+    )
+
+    both = await client.get("/transactions", params={"account_id": destination, "year": 2026, "month": 8})
+    assert both.json()["total"] == 2
+
+    transfers_only = await client.get(
+        "/transactions", params={"account_id": destination, "type": "transfer", "year": 2026, "month": 8}
+    )
+    assert transfers_only.json()["total"] == 1
+
+    other_month = await client.get(
+        "/transactions", params={"account_id": destination, "year": 2026, "month": 9}
+    )
+    assert other_month.json()["total"] == 0
+
+
+async def test_account_filter_pagination_counts_both_directions(client: AsyncClient, account_id):
+    """total drives the pager, so it has to agree with the rows actually
+    returned once incoming transfers are part of the set."""
+    destination = await _second_account(client)
+    for day in range(1, 4):
+        await client.post(
+            "/transactions",
+            json=_txn(
+                account_id,
+                type="transfer",
+                amount="10.00",
+                category_id=None,
+                date=f"2026-08-0{day}",
+                transfer_account_id=destination,
+            ),
+        )
+        await client.post(
+            "/transactions",
+            json=_txn(
+                destination,
+                type="transfer",
+                amount="10.00",
+                category_id=None,
+                date=f"2026-09-0{day}",
+                transfer_account_id=account_id,
+            ),
+        )
+
+    resp = (await client.get("/transactions", params={"account_id": destination, "page_size": 100})).json()
+    assert resp["total"] == 6
+    assert len(resp["items"]) == 6

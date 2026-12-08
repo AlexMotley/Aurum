@@ -6,6 +6,7 @@ import { formatCurrencyExact, formatTransactionDate } from "@/lib/format";
 import { useTranslation } from "@/lib/i18n";
 import { categoryPath, translateCategoryName } from "@/lib/categoryLabels";
 import { useCategories } from "@/hooks/useCategories";
+import { useAccounts } from "@/hooks/useAccounts";
 import type { Transaction } from "@/types";
 
 interface TransactionsTableProps {
@@ -21,6 +22,9 @@ interface TransactionsTableProps {
 export function TransactionsTable({ items, onEdit, onDelete, onJumpToMonth }: TransactionsTableProps) {
   const { t } = useTranslation();
   const { data: categories } = useCategories();
+  // Archived accounts included: a transfer can point at one, and its name
+  // is still what the row has to show.
+  const { data: accounts } = useAccounts(true);
   const [noteTransaction, setNoteTransaction] = useState<Transaction | null>(null);
 
   if (items.length === 0) {
@@ -40,6 +44,14 @@ export function TransactionsTable({ items, onEdit, onDelete, onJumpToMonth }: Tr
           const isSplit = tx.splits.length > 0;
           const Icon = isTransfer ? ArrowLeftRight : isSplit ? SquareDivide : getCategoryIcon(tx.category?.icon);
           const color = isTransfer || isSplit ? "var(--text-muted)" : tx.category?.color ?? "var(--text-muted)";
+          // Where a transfer went. The account filter matches a transfer
+          // from either side now (see routes/transactions.py), so a row
+          // showing only tx.account.name would leave incoming and outgoing
+          // transfers looking identical in a filtered list.
+          const transferTargetName =
+            isTransfer && tx.transfer_account_id !== null
+              ? accounts?.find((account) => account.id === tx.transfer_account_id)?.name
+              : undefined;
           const categoryLabel = isSplit
             ? tx.splits.map((split) => (split.category ? translateCategoryName(split.category.name) : "?")).join(" + ")
             : tx.category
@@ -59,7 +71,13 @@ export function TransactionsTable({ items, onEdit, onDelete, onJumpToMonth }: Tr
                 <span className="block truncate text-sm font-medium text-text-primary">{tx.description}</span>
                 <span className="block truncate text-xs text-text-muted">
                   {formatTransactionDate(tx.date, Boolean(onJumpToMonth))} · {tx.account.name}
-                  {isTransfer && tx.transfer_account_id ? ` ${t("transactions.transferSuffix")}` : ""}
+                  {isTransfer && tx.transfer_account_id
+                    ? transferTargetName
+                      ? ` → ${transferTargetName}`
+                      : // Accounts still loading, or the destination is gone:
+                        // the generic "→ transfer" marker, as before.
+                        ` ${t("transactions.transferSuffix")}`
+                    : ""}
                   {categoryLabel ? ` · ${categoryLabel}` : ""}
                   {tx.tags.length > 0 ? ` · ${tx.tags.map((tag) => tag.name).join(", ")}` : ""}
                 </span>
