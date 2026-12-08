@@ -8,9 +8,14 @@ interface AccountListProps {
   onEdit: (account: Account) => void;
   onToggleArchived: (account: AccountWithBalance) => void;
   onDelete: (account: AccountWithBalance) => void;
-  /** Masks every balance, not just the total above the list — nine visible
-   * balances add up to the total anyone was trying to keep off the screen.
-   * Same reasoning (and same maskAmount) as the Crypto section. */
+  /** Masks the per-account balances. Driven by its own toggle, separate
+   * from the headline total's: the two answer different needs, so the
+   * total starts hidden while these start visible — a single account's
+   * balance is what gets checked against a bank statement, and blanking it
+   * by default would be in the way. Same maskAmount as the Crypto section.
+   *
+   * It follows that a hidden total can still be added up from a visible
+   * list; hiding both is a deliberate two-click choice, not an oversight. */
   hidden: boolean;
 }
 

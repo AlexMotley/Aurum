@@ -13,10 +13,16 @@ import type { Account, AccountWithBalance } from "@/types";
 export function AccountsPage() {
   const { t } = useTranslation();
   const [showArchived, setShowArchived] = useState(false);
-  // Not persisted, exactly like the Crypto section's own eye toggle: the
-  // balance is hidden for as long as someone is looking over your shoulder,
-  // and a reload is back to normal.
-  const [hidden, setHidden] = useState(false);
+  // Two independent toggles, neither persisted — exactly like the Crypto
+  // section's eye: hidden for as long as someone is looking over your
+  // shoulder, and a reload is back to the defaults.
+  //
+  // The headline total starts hidden because it is the one figure worth
+  // nothing to the user and everything to a passer-by. The per-account
+  // balances start visible because that is the column you check against a
+  // bank statement.
+  const [totalHidden, setTotalHidden] = useState(true);
+  const [listHidden, setListHidden] = useState(false);
   const { data: accounts, isLoading } = useAccounts(showArchived);
   const updateAccount = useUpdateAccount();
   const deleteAccount = useDeleteAccount();
@@ -60,14 +66,14 @@ export function AccountsPage() {
               // balance follows in AccountList.
               style={{ color: totals.total < 0 ? "var(--danger)" : "var(--text-primary)" }}
             >
-              {isLoading ? "…" : maskAmount(formatCurrencyExact(totals.total), hidden)}
+              {isLoading ? "…" : maskAmount(formatCurrencyExact(totals.total), totalHidden)}
               <button
                 type="button"
-                aria-label={hidden ? t("account.showBalance") : t("account.hideBalance")}
-                onClick={() => setHidden((previous) => !previous)}
+                aria-label={totalHidden ? t("account.showBalance") : t("account.hideBalance")}
+                onClick={() => setTotalHidden((previous) => !previous)}
                 className="text-text-muted transition-colors hover:text-text-primary"
               >
-                {hidden ? <EyeOff size={18} /> : <Eye size={18} />}
+                {totalHidden ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
             </p>
             <p className="mt-1 text-xs text-text-muted">{t("account.totalActiveCaption")}</p>
@@ -86,15 +92,29 @@ export function AccountsPage() {
           </Button>
         </CardHeader>
         <CardContent>
-          <label className="mb-3 flex items-center gap-2 text-xs text-text-muted">
-            <input
-              type="checkbox"
-              checked={showArchived}
-              onChange={(event) => setShowArchived(event.target.checked)}
-              className="h-3.5 w-3.5 accent-text-primary"
-            />
-            {t("account.showArchived")}
-          </label>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <label className="flex items-center gap-2 text-xs text-text-muted">
+              <input
+                type="checkbox"
+                checked={showArchived}
+                onChange={(event) => setShowArchived(event.target.checked)}
+                className="h-3.5 w-3.5 accent-text-primary"
+              />
+              {t("account.showArchived")}
+            </label>
+            {/* Labelled, unlike the total's bare eye: that one is next to
+                the number it hides, this one has to say which amounts it
+                means. */}
+            <button
+              type="button"
+              onClick={() => setListHidden((previous) => !previous)}
+              aria-pressed={listHidden}
+              className="flex shrink-0 items-center gap-1.5 text-xs text-text-muted transition-colors hover:text-text-primary"
+            >
+              {listHidden ? <EyeOff size={14} /> : <Eye size={14} />}
+              {listHidden ? t("account.showBalances") : t("account.hideBalances")}
+            </button>
+          </div>
           {isLoading ? (
             <p className="py-10 text-center text-sm text-text-muted">{t("common.loading")}</p>
           ) : (
@@ -103,7 +123,7 @@ export function AccountsPage() {
               onEdit={openEditModal}
               onToggleArchived={handleToggleArchived}
               onDelete={handleDelete}
-              hidden={hidden}
+              hidden={listHidden}
             />
           )}
         </CardContent>
