@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/Button";
 import { AccountList } from "@/components/accounts/AccountList";
 import { AccountFormModal } from "@/components/accounts/AccountFormModal";
 import { useAccounts, useDeleteAccount, useUpdateAccount } from "@/hooks/useAccounts";
+import { activeAccountsTotal } from "@/lib/accountTotals";
+import { formatCurrencyExact } from "@/lib/format";
 import { useTranslation } from "@/lib/i18n";
 import type { Account, AccountWithBalance } from "@/types";
 
@@ -17,6 +19,10 @@ export function AccountsPage() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
+
+  // Always the active accounts, whatever the "show archived" toggle is
+  // doing to the list below — see lib/accountTotals.ts.
+  const totals = activeAccountsTotal(accounts ?? []);
 
   function openCreateModal() {
     setEditingAccount(null);
@@ -41,9 +47,28 @@ export function AccountsPage() {
   return (
     <div className="space-y-5">
       <Card>
-        <CardHeader>
-          <CardTitle>{t("nav.accounts")}</CardTitle>
-          <Button onClick={openCreateModal}>
+        <CardHeader className="items-start">
+          <div className="min-w-0">
+            <CardTitle>{t("nav.accounts")}</CardTitle>
+            <p
+              className="mt-1.5 text-2xl font-semibold tabular-nums sm:text-[28px]"
+              // Negative reads as danger, the same rule each row's own
+              // balance follows in AccountList.
+              style={{ color: totals.total < 0 ? "var(--danger)" : "var(--text-primary)" }}
+            >
+              {isLoading ? "…" : formatCurrencyExact(totals.total)}
+            </p>
+            <p className="mt-1 text-xs text-text-muted">{t("account.totalActiveCaption")}</p>
+            {totals.currencies.length > 1 && (
+              // Said out loud rather than hidden: the app holds no exchange
+              // rates, so a mixed total is a sum of face values. Only shows
+              // up when more than one currency is actually involved.
+              <p className="mt-0.5 text-xs text-text-muted">
+                {t("account.totalMixedCurrency", { currencies: totals.currencies.join(", ") })}
+              </p>
+            )}
+          </div>
+          <Button onClick={openCreateModal} className="shrink-0">
             <Plus size={16} />
             {t("common.add")}
           </Button>

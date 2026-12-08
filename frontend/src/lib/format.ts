@@ -117,6 +117,20 @@ export function formatTransactionDate(isoDate: string, includeYear = false): str
   }).format(date);
 }
 
+/** A single day as a card heading on the Transactions page, e.g.
+ * "9 декабря" — the long month name, unlike formatTransactionDate's
+ * abbreviation above, because this is a heading rather than a detail line
+ * squeezed under a description. `includeYear` for the same reason as there:
+ * a bare day and month says nothing in a list spanning several years. */
+export function formatDayHeading(isoDate: string, includeYear = false): string {
+  const date = new Date(`${isoDate}T00:00:00`);
+  return new Intl.DateTimeFormat(getIntlLocale(), {
+    day: "numeric",
+    month: "long",
+    year: includeYear ? "numeric" : undefined,
+  }).format(date);
+}
+
 /** Russian noun pluralization: pick the right form for 1/2-4/5+ (with the
  * 11-14 exception), e.g. pluralizeRu(3, "актив", "актива", "активов"). */
 export function pluralizeRu(count: number, one: string, few: string, many: string): string {

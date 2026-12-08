@@ -17,9 +17,13 @@ interface TransactionsTableProps {
    * lets a row's date carry the year and offers a way to jump back to
    * browsing that transaction's month instead of just listing it flat. */
   onJumpToMonth?: (transaction: Transaction) => void;
+  /** Drops each row's own date, for the Transactions page's per-day cards
+   * where the card's heading already names the day. Left off everywhere
+   * else (Reports' flat list), where a row without its date is undatable. */
+  hideDate?: boolean;
 }
 
-export function TransactionsTable({ items, onEdit, onDelete, onJumpToMonth }: TransactionsTableProps) {
+export function TransactionsTable({ items, onEdit, onDelete, onJumpToMonth, hideDate }: TransactionsTableProps) {
   const { t } = useTranslation();
   const { data: categories } = useCategories();
   // Archived accounts included: a transfer can point at one, and its name
@@ -57,6 +61,24 @@ export function TransactionsTable({ items, onEdit, onDelete, onJumpToMonth }: Tr
             : tx.category
               ? categoryPath(tx.category, categories)
               : null;
+          const transferSuffix =
+            isTransfer && tx.transfer_account_id
+              ? transferTargetName
+                ? ` → ${transferTargetName}`
+                : // Accounts still loading, or the destination is gone:
+                  // the generic "→ transfer" marker, as before.
+                  ` ${t("transactions.transferSuffix")}`
+              : "";
+          // Collected and joined rather than concatenated with separators
+          // written in by hand: dropping the leading date must not leave a
+          // stray " · " at the front, and an absent category or tag list
+          // must not leave one in the middle.
+          const subtitleParts = [
+            ...(hideDate ? [] : [formatTransactionDate(tx.date, Boolean(onJumpToMonth))]),
+            `${tx.account.name}${transferSuffix}`,
+            ...(categoryLabel ? [categoryLabel] : []),
+            ...(tx.tags.length > 0 ? [tx.tags.map((tag) => tag.name).join(", ")] : []),
+          ];
 
           return (
             <li key={tx.id} className="group flex items-center gap-3 py-3">
@@ -69,18 +91,7 @@ export function TransactionsTable({ items, onEdit, onDelete, onJumpToMonth }: Tr
 
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium text-text-primary">{tx.description}</span>
-                <span className="block truncate text-xs text-text-muted">
-                  {formatTransactionDate(tx.date, Boolean(onJumpToMonth))} · {tx.account.name}
-                  {isTransfer && tx.transfer_account_id
-                    ? transferTargetName
-                      ? ` → ${transferTargetName}`
-                      : // Accounts still loading, or the destination is gone:
-                        // the generic "→ transfer" marker, as before.
-                        ` ${t("transactions.transferSuffix")}`
-                    : ""}
-                  {categoryLabel ? ` · ${categoryLabel}` : ""}
-                  {tx.tags.length > 0 ? ` · ${tx.tags.map((tag) => tag.name).join(", ")}` : ""}
-                </span>
+                <span className="block truncate text-xs text-text-muted">{subtitleParts.join(" · ")}</span>
               </span>
 
               <span

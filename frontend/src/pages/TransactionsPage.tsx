@@ -15,6 +15,8 @@ import { useTags } from "@/hooks/useTags";
 import { useAccounts } from "@/hooks/useAccounts";
 import type { TransactionSort } from "@/api/transactions";
 import { useTranslation } from "@/lib/i18n";
+import { formatDayHeading } from "@/lib/format";
+import { groupByDay, shouldGroupByDay, spansMultipleYears } from "@/lib/transactionGroups";
 import { cn } from "@/lib/utils";
 import { EMPTY_DAY_RANGE, monthOfIso, type DayRange } from "@/lib/dateRange";
 import { buildHierarchicalCategories, categoryOptionLabel } from "@/lib/categoryLabels";
@@ -114,6 +116,16 @@ export function TransactionsPage() {
   const deleteTransaction = useDeleteTransaction();
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
+  // One card per day, cut out of the page the API already sorted and
+  // paginated — so pagination is untouched and a day straddling a page
+  // boundary simply continues on the next page. Only under a date sort:
+  // see shouldGroupByDay for why an amount sort keeps the flat list.
+  const items = data?.items ?? [];
+  const isGrouped = shouldGroupByDay(sort);
+  const dayGroups = isGrouped ? groupByDay(items) : [];
+  // A search spans every period, so its headings need the year; inside one
+  // month it would be noise.
+  const showYearInHeadings = spansMultipleYears(dayGroups);
   // Grouped by kind and hierarchical within each group (a subcategory right
   // under its own parent, indented) — a bare "Sweets" option next to
   // top-level categories reads as if it were one itself.
@@ -342,37 +354,73 @@ export function TransactionsPage() {
         </Select>
       </div>
 
-      <Card>
-        <CardHeader>
+      {/* The list's own title and count sit outside the cards now: each day
+          is its own card, and the page total belongs to all of them. Tighter
+          spacing than the page's space-y-5, so the day cards read as one
+          list rather than as unrelated blocks. */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
           <CardTitle>{t("nav.transactions")}</CardTitle>
           {data && <span className="text-xs text-text-muted">{t("common.totalCount", { count: data.total })}</span>}
-        </CardHeader>
-        <CardContent>
-          {isError && <p className="py-6 text-center text-sm text-danger">{t("transactions.failedToLoad")}</p>}
-          {isLoading ? (
-            <p className="py-12 text-center text-sm text-text-muted">{t("common.loading")}</p>
-          ) : (
-            <TransactionsTable
-              items={data?.items ?? []}
-              onEdit={openEditModal}
-              onDelete={handleDelete}
-              onJumpToMonth={isSearching ? handleJumpToMonth : undefined}
-            />
-          )}
+        </div>
 
-          {totalPages > 1 && (
-            <div className="mt-4 flex items-center justify-center gap-3 text-sm">
-              <Button variant="secondary" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                {t("common.back")}
-              </Button>
-              <span className="text-text-muted">{t("common.pageOf", { page, total: totalPages })}</span>
-              <Button variant="secondary" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
-                {t("common.next")}
-              </Button>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+        {isError && <p className="py-6 text-center text-sm text-danger">{t("transactions.failedToLoad")}</p>}
+
+        {isLoading ? (
+          // These headerless cards restore the top padding CardContent
+          // drops for the usual "header above me" case.
+          <Card>
+            <CardContent className="pt-4 sm:pt-5">
+              <p className="py-12 text-center text-sm text-text-muted">{t("common.loading")}</p>
+            </CardContent>
+          </Card>
+        ) : items.length === 0 || !isGrouped ? (
+          <Card>
+            <CardContent className="pt-4 sm:pt-5">
+              {/* One flat list: either there is nothing to group, or the
+                  sort is by amount and the days aren't contiguous. Dates
+                  stay on the rows here, since no heading carries them. */}
+              <TransactionsTable
+                items={items}
+                onEdit={openEditModal}
+                onDelete={handleDelete}
+                onJumpToMonth={isSearching ? handleJumpToMonth : undefined}
+              />
+            </CardContent>
+          </Card>
+        ) : (
+          dayGroups.map((group, index) => (
+            // The date alone isn't a stable key: under an amount sort a day
+            // can open more than one group (see lib/transactionGroups.ts).
+            <Card key={`${group.date}-${index}`}>
+              <CardHeader>
+                <CardTitle>{formatDayHeading(group.date, showYearInHeadings)}</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <TransactionsTable
+                  items={group.items}
+                  hideDate
+                  onEdit={openEditModal}
+                  onDelete={handleDelete}
+                  onJumpToMonth={isSearching ? handleJumpToMonth : undefined}
+                />
+              </CardContent>
+            </Card>
+          ))
+        )}
+
+        {totalPages > 1 && (
+          <div className="flex items-center justify-center gap-3 pt-1 text-sm">
+            <Button variant="secondary" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+              {t("common.back")}
+            </Button>
+            <span className="text-text-muted">{t("common.pageOf", { page, total: totalPages })}</span>
+            <Button variant="secondary" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
+              {t("common.next")}
+            </Button>
+          </div>
+        )}
+      </div>
 
       <TransactionFormModal open={modalOpen} onClose={() => setModalOpen(false)} transaction={editingTransaction} />
     </div>

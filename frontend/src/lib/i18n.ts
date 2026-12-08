@@ -504,6 +504,8 @@ const ru = {
 
   "account.empty": "Счетов пока нет. Добавьте первый — например, текущий счёт или наличные.",
   "account.showArchived": "Показывать архивные",
+  "account.totalActiveCaption": "Сумма по активным счетам",
+  "account.totalMixedCurrency": "Валюты сложены по номиналу: {{currencies}}",
   "account.archivedBadge": "архив",
   "account.archiveLabel": "Архивировать",
   "account.unarchiveLabel": "Вернуть из архива",
@@ -1086,6 +1088,8 @@ const en: Record<keyof typeof ru, string> = {
 
   "account.empty": "No accounts yet. Add your first one — a checking account or cash, for example.",
   "account.showArchived": "Show archived",
+  "account.totalActiveCaption": "Across active accounts",
+  "account.totalMixedCurrency": "Currencies added at face value: {{currencies}}",
   "account.archivedBadge": "archived",
   "account.archiveLabel": "Archive",
   "account.unarchiveLabel": "Unarchive",
