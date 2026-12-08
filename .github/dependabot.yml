@@ -13,8 +13,11 @@ updates:
       npm-major:
         update-types: ["major"]
 
-  # Backend pip dependencies — same minor/patch vs. major split as npm above.
-  - package-ecosystem: "pip"
+  # Backend Python dependencies — same minor/patch vs. major split as npm
+  # above. "uv" rather than "pip": the manifest is pyproject.toml with a
+  # uv.lock beside it, and the uv ecosystem is what knows how to refresh
+  # that lockfile rather than only the pins.
+  - package-ecosystem: "uv"
     directory: "/backend"
     schedule:
       interval: "weekly"

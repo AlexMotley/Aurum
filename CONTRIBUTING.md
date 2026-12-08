@@ -4,14 +4,16 @@ Thanks for considering a contribution — code, docs, bug reports, and ideas are
 
 ## Getting a dev environment running
 
-The fastest path to a working environment is the same Docker Compose setup end users run:
-
 ```bash
 cp .env.example .env
-docker compose up -d --build
+make up
 ```
 
 This gives you Postgres, the FastAPI backend (with migrations applied automatically on boot), and the built frontend served through nginx at `http://localhost:3000`.
+
+`make up` is the dev stack: `docker-compose.yml` plus `docker-compose.dev.yml`, which bind-mounts `./backend` into the container and runs uvicorn with `--reload`, so backend code changes take effect on save with no rebuild. `make help` lists the rest (`down`, `logs`, `migrate`, `test`, `smoke`, ...).
+
+To see what an end user sees instead — the immutable image, no mount, no reloader — use `make up-prod`, which is the plain `docker compose up -d --build` from the README.
 
 For active frontend development with hot reload:
 
@@ -25,11 +27,16 @@ The dev server proxies API calls to whatever backend is running — point it at 
 
 ```bash
 cd backend
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-alembic upgrade head
-uvicorn app.main:app --reload
+uv sync                 # creates .venv from uv.lock, including test deps
+uv run alembic upgrade head
+uv run uvicorn app.main:app --reload
 ```
+
+Dependencies live in `backend/pyproject.toml` and are pinned exactly in
+`backend/uv.lock`; there is no requirements.txt. Add one with
+`uv add <package>` (or `uv add --dev <package>` for a test-only one), which
+updates both files — then rebuild the backend image, since a new dependency
+is the one change the bind mount cannot pick up on its own.
 
 ## Before opening a PR
 

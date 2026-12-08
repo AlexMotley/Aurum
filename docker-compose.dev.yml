@@ -4,16 +4,19 @@
 # ~15s off every backend edit (4.7s to rebuild the COPY layer, 10.5s to
 # recreate the container), and the test suite stops needing a rebuild at all.
 #
-# Turn it on once, with a symlink:
+# The Makefile in the repo root passes this file explicitly, so `make up`,
+# `make test` and the rest work on a fresh clone with nothing to set up.
+#
+# To get the same behaviour from a bare `docker compose ...` typed by hand,
+# symlink it once:
 #
 #   ln -s docker-compose.dev.yml docker-compose.override.yml
 #
-# Compose loads docker-compose.override.yml by itself, so there are no -f
-# flags to remember afterwards — plain `docker compose up -d backend` picks
-# this up. .gitignore already ignores that name, which is why the symlink is
-# what switches dev mode on and not this file: this file stays tracked and
-# reviewable, while whether it is active stays a local decision. Delete the
-# symlink to go back to the immutable image.
+# Compose loads docker-compose.override.yml by itself, and .gitignore already
+# ignores that name — which is why the symlink is what switches dev mode on
+# and not this file: this file stays tracked and reviewable, while whether it
+# is active stays a local decision. Delete the symlink to go back to the
+# immutable image.
 #
 # An explicit -f (as the TLS overlay's own command uses) suppresses the
 # automatic override, so a production run is unaffected either way.
@@ -23,6 +26,17 @@
 # reloader is watching the filesystem.
 services:
   backend:
+    build:
+      context: ./backend
+      # The Dockerfile's `dev` stage: same locked dependencies as production
+      # plus the test group, and no source of its own (it arrives through the
+      # mount below). This is why pytest is simply there, with nothing to
+      # install into a running container first.
+      target: dev
+    # A name of its own, so building dev does not overwrite the production
+    # image under the compose-generated tag and leave a later `-f
+    # docker-compose.yml up` quietly running the dev build.
+    image: aurum-backend-dev
     volumes:
       # Read-only. Nothing writes to /app — PYTHONDONTWRITEBYTECODE is set in
       # the image, there are no uploads and no local cache — and the
@@ -32,9 +46,9 @@ services:
       - ./backend:/app:ro
     environment:
       # pytest would otherwise try to create .pytest_cache inside the
-      # read-only mount. The suite now runs against the host's files, so
-      # editing a test no longer needs an image rebuild — the one real pain
-      # point in backend/tests/README.md.
+      # read-only mount. The suite runs against the host's files, so editing
+      # a test needs no rebuild at all — the one real pain point that
+      # backend/tests/README.md used to have to explain.
       PYTEST_ADDOPTS: -p no:cacheprovider
     # Same two steps as the image's own CMD, plus --reload: watchfiles (part
     # of uvicorn[standard], already installed) restarts the app on save.

@@ -8,28 +8,43 @@ every route's DB dependency is overridden to point at `aurum_test` instead.
 
 ## Running
 
-The stack must already be up (`docker compose up -d`). Test dependencies
-aren't baked into the production image, so install them once per container
-lifetime, then run pytest inside the running `backend` container — it's the
-only place with network access to Postgres:
+From the repo root, with the stack up (`make up`):
 
 ```bash
-docker compose exec backend pip install --user -r requirements-dev.txt
-docker compose exec backend python -m pytest -v
+make test-backend
 ```
 
-Re-run just the `python -m pytest -v` line for subsequent runs; the
-`pip install` only needs repeating after a container restart/rebuild.
+That is `docker compose ... exec -T backend python -m pytest -q` against the
+dev stack. The tests run inside the `backend` container because that is the
+only place with network access to Postgres.
+
+There is nothing to install first. The dev image (the `dev` stage in
+backend/Dockerfile) has pytest baked in from the `dev` dependency group in
+pyproject.toml, and the dev overlay bind-mounts your working copy over
+`/app` — so editing a test takes effect immediately, with no rebuild and no
+per-container setup step.
+
+To run a subset, or with more output, go through the container directly:
+
+```bash
+docker compose exec backend python -m pytest -v tests/test_transactions.py
+```
 
 Two details that both come from the container running as an unprivileged user
 (`aurum`, uid 10001 — see backend/Dockerfile) rather than root:
 
-- `--user` on the install: site-packages belongs to root and isn't writable.
-  The packages land in `/home/aurum/.local`, which isn't on `PATH`, hence
-  `python -m pytest` instead of a bare `pytest`.
-- pytest prints a `PytestCacheWarning` about not being able to write
-  `/app/.pytest_cache`. Expected — the source tree is read-only to the app
-  user by design. Tests still pass; add `-p no:cacheprovider` to silence it.
+- `python -m pytest` rather than a bare `pytest` is habit, not a
+  requirement: the venv at `/opt/venv` is on `PATH`, so both work.
+- The bind mount is read-only, so pytest cannot write `/app/.pytest_cache`.
+  The dev overlay sets `PYTEST_ADDOPTS=-p no:cacheprovider` to keep that
+  from becoming a warning on every run.
+
+### Without the dev stack
+
+Running the production image instead (`make up-prod`, or a plain
+`docker compose up -d`) leaves you with no pytest in the container — by
+design, so a self-hosted install ships no test runner. Use the dev stack for
+tests rather than installing anything into a running production container.
 
 ## Adding a test
 
