@@ -546,6 +546,7 @@ const ru = {
   "cashFlow.expense": "Расход",
   "cashFlow.net": "Баланс",
   "cashFlow.noData": "Нет данных за выбранный период.",
+  "cashFlow.trendTitle": "Доходы и расходы по месяцам",
 
   // Default seeded categories (backend/app/db/seed.py) — translateCategoryName()
   // matches on the exact seeded English name and falls through unchanged
@@ -1125,6 +1126,7 @@ const en: Record<keyof typeof ru, string> = {
   "cashFlow.expense": "Expense",
   "cashFlow.net": "Net",
   "cashFlow.noData": "No data for the selected period.",
+  "cashFlow.trendTitle": "Income and expenses by month",
 
   "category.housingUtilities": "Housing & Utilities",
   "category.groceries": "Groceries",

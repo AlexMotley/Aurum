@@ -2,6 +2,7 @@ import { useState } from "react";
 import { PillSelector } from "@/components/layout/PillSelector";
 import { YearRangeSelector } from "@/components/layout/YearSelector";
 import { CashFlowChart } from "@/components/cashflow/CashFlowChart";
+import { CashFlowTrendChart } from "@/components/cashflow/CashFlowTrendChart";
 import { useCashFlow } from "@/hooks/useCashFlow";
 import { useTransactionYears } from "@/hooks/useTransactions";
 import { computeRange, type CustomYearRange, type RangePreset } from "@/lib/dateRange";
@@ -47,6 +48,10 @@ export function CashFlowPage() {
       </div>
 
       <CashFlowChart cashFlow={cashFlow} isLoading={isLoading} />
+
+      {/* Same data, no second request: the period pills above drive one
+          query and both charts read its points. */}
+      <CashFlowTrendChart cashFlow={cashFlow} isLoading={isLoading} />
     </div>
   );
 }
