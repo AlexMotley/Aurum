@@ -19,6 +19,11 @@ export function CashFlowPage() {
 
   const RANGE_OPTIONS: Array<{ value: RangePreset; label: string }> = [
     { value: "all", label: t("reports.rangeAll") },
+    // Month-scoped presets sit right after "all time", narrowest-first —
+    // the chart's buckets are months, so these are the shortest spans that
+    // still draw more than one bar. Reports deliberately doesn't offer them.
+    { value: "3m", label: t("reports.range3m") },
+    { value: "6m", label: t("reports.range6m") },
     { value: "this_year", label: t("reports.rangeThisYear") },
     { value: "5y", label: t("reports.range5y") },
     { value: "custom", label: t("reports.rangeCustom") },

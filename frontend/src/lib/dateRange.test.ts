@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  computeRange,
   daysInMonth,
   firstWeekdayOfLocale,
   isCompleteDayRange,
@@ -77,5 +78,87 @@ describe("isCompleteDayRange", () => {
     expect(isCompleteDayRange({ startDate: "2026-11-01", endDate: null })).toBe(false);
     expect(isCompleteDayRange({ startDate: null, endDate: "2026-11-05" })).toBe(false);
     expect(isCompleteDayRange({ startDate: null, endDate: null })).toBe(false);
+  });
+});
+
+describe("computeRange", () => {
+  // Every case below pins "now", because the presets are relative to it.
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** How many monthly buckets the cash flow chart will draw for a range —
+   * the backend walks whole months from the start's month through the
+   * end's, both included (see services/cash_flow_service.py). */
+  function monthsSpanned(startDate: string, endDate: string): number {
+    const start = monthOfIso(startDate);
+    const end = monthOfIso(endDate);
+    return (end.year - start.year) * 12 + (end.month - start.month) + 1;
+  }
+
+  it("leaves the range open for all time", () => {
+    expect(computeRange("all")).toEqual({});
+  });
+
+  it("draws exactly three buckets for 3 months, current month included", () => {
+    vi.setSystemTime(new Date(2026, 11, 8, 12, 0, 0));
+    const range = computeRange("3m");
+    expect(range).toEqual({ startDate: "2026-10-01", endDate: "2026-12-08" });
+    expect(monthsSpanned(range.startDate!, range.endDate!)).toBe(3);
+  });
+
+  it("draws exactly six buckets for 6 months", () => {
+    vi.setSystemTime(new Date(2026, 11, 8, 12, 0, 0));
+    const range = computeRange("6m");
+    expect(range).toEqual({ startDate: "2026-07-01", endDate: "2026-12-08" });
+    expect(monthsSpanned(range.startDate!, range.endDate!)).toBe(6);
+  });
+
+  it("rolls the year back when the window reaches past January", () => {
+    vi.setSystemTime(new Date(2026, 0, 15, 12, 0, 0));
+    expect(computeRange("3m").startDate).toBe("2025-11-01");
+    expect(computeRange("6m").startDate).toBe("2025-08-01");
+    expect(monthsSpanned(computeRange("6m").startDate!, computeRange("6m").endDate!)).toBe(6);
+  });
+
+  it("counts the month buckets right on a 31st, when there is no 31st three months back", () => {
+    // Naive date arithmetic ("today minus three months") overflows here:
+    // 31 Nov doesn't exist and rolls into December. Snapping to the 1st
+    // sidesteps it entirely.
+    vi.setSystemTime(new Date(2026, 11, 31, 12, 0, 0));
+    const range = computeRange("3m");
+    expect(range.startDate).toBe("2026-10-01");
+    expect(monthsSpanned(range.startDate!, range.endDate!)).toBe(3);
+  });
+
+  it("starts every month-snapped preset on the 1st", () => {
+    vi.setSystemTime(new Date(2026, 11, 8, 12, 0, 0));
+    for (const preset of ["3m", "6m", "5y"] as const) {
+      // A start mid-month would add a stub bucket in front of the first
+      // whole one.
+      expect(computeRange(preset).startDate!.endsWith("-01")).toBe(true);
+    }
+  });
+
+  it("ends on the local calendar day, not the UTC one", () => {
+    // Just after local midnight: built via toISOString(), every endDate
+    // here would still read as the previous day for anyone east of UTC,
+    // hiding today's transactions. Vacuous when the test runner itself is
+    // on UTC, which is why the suite is also run under a shifted TZ.
+    vi.setSystemTime(new Date(2026, 11, 8, 0, 30, 0));
+    expect(computeRange("this_year")).toEqual({ startDate: "2026-01-01", endDate: "2026-12-08" });
+    expect(computeRange("3m").endDate).toBe("2026-12-08");
+    expect(computeRange("5y")).toEqual({ startDate: "2021-12-01", endDate: "2026-12-08" });
+  });
+
+  it("spans whole calendar years for a custom year range", () => {
+    expect(computeRange("custom", { fromYear: 2023, toYear: 2025 })).toEqual({
+      startDate: "2023-01-01",
+      endDate: "2025-12-31",
+    });
   });
 });

@@ -13,7 +13,11 @@ interface PillSelectorProps<T extends string> {
 
 export function PillSelector<T extends string>({ options, value, onChange }: PillSelectorProps<T>) {
   return (
-    <div className="inline-flex gap-1 rounded-lg border border-border bg-surface-1 p-1">
+    // flex-wrap, not a single row: the cash flow page now lists six presets,
+    // which overflow a phone's width. Wrapping inside the border keeps every
+    // pill reachable without a horizontal scroll, and changes nothing for
+    // the shorter selectors that still fit on one line.
+    <div className="inline-flex flex-wrap gap-1 rounded-lg border border-border bg-surface-1 p-1">
       {options.map((option) => {
         const active = option.value === value;
         return (

@@ -1,14 +1,34 @@
-/** Shared by CashFlowPage and ReportsPage — both offer the same four
- * period presets over their respective date-ranged endpoints. */
-export type RangePreset = "all" | "this_year" | "5y" | "custom";
+/** Shared by CashFlowPage and ReportsPage over their respective
+ * date-ranged endpoints. Each page lists the presets that make sense for
+ * it: the month-scoped "3m"/"6m" are offered on the cash flow page, whose
+ * chart is bucketed by month, and left out of Reports. */
+export type RangePreset = "all" | "3m" | "6m" | "this_year" | "5y" | "custom";
 
 export interface CustomYearRange {
   fromYear: number;
   toYear: number;
 }
 
-function isoDate(date: Date): string {
-  return date.toISOString().slice(0, 10);
+/** The last `months` calendar months, the current one included, starting on
+ * the 1st of the earliest.
+ *
+ * Snapping to the 1st is what makes "3 months" draw exactly three bars:
+ * the backend walks whole months from the start date's month through the
+ * end date's (see services/cash_flow_service.py), so a start in the middle
+ * of a month would add a fourth, stub-looking bucket at the front.
+ *
+ * Dates are built from local calendar parts rather than toISOString() —
+ * see isoFromParts below for why. Here it matters twice over: a UTC shift
+ * would drag the start onto the last day of the *previous* month and bring
+ * that whole extra bucket back. */
+function lastMonthsRange(months: number): { startDate: string; endDate: string } {
+  const today = new Date();
+  // A negative month index rolls the year back on its own.
+  const start = new Date(today.getFullYear(), today.getMonth() - (months - 1), 1);
+  return {
+    startDate: isoFromParts(start.getFullYear(), start.getMonth() + 1, 1),
+    endDate: todayIso(),
+  };
 }
 
 export function computeRange(
@@ -19,11 +39,20 @@ export function computeRange(
   switch (preset) {
     case "all":
       return {};
+    case "3m":
+      return lastMonthsRange(3);
+    case "6m":
+      return lastMonthsRange(6);
     case "this_year":
-      return { startDate: `${today.getFullYear()}-01-01`, endDate: isoDate(today) };
+      return { startDate: `${today.getFullYear()}-01-01`, endDate: todayIso() };
     case "5y": {
+      // Same 1st-of-the-month snap, and the same local-parts formatting, as
+      // lastMonthsRange above.
       const start = new Date(today.getFullYear() - 5, today.getMonth(), 1);
-      return { startDate: isoDate(start), endDate: isoDate(today) };
+      return {
+        startDate: isoFromParts(start.getFullYear(), start.getMonth() + 1, 1),
+        endDate: todayIso(),
+      };
     }
     case "custom": {
       if (!custom) return {};
