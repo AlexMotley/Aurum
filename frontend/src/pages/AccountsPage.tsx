@@ -1,18 +1,22 @@
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { Eye, EyeOff, Plus } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { AccountList } from "@/components/accounts/AccountList";
 import { AccountFormModal } from "@/components/accounts/AccountFormModal";
 import { useAccounts, useDeleteAccount, useUpdateAccount } from "@/hooks/useAccounts";
 import { activeAccountsTotal } from "@/lib/accountTotals";
-import { formatCurrencyExact } from "@/lib/format";
+import { formatCurrencyExact, maskAmount } from "@/lib/format";
 import { useTranslation } from "@/lib/i18n";
 import type { Account, AccountWithBalance } from "@/types";
 
 export function AccountsPage() {
   const { t } = useTranslation();
   const [showArchived, setShowArchived] = useState(false);
+  // Not persisted, exactly like the Crypto section's own eye toggle: the
+  // balance is hidden for as long as someone is looking over your shoulder,
+  // and a reload is back to normal.
+  const [hidden, setHidden] = useState(false);
   const { data: accounts, isLoading } = useAccounts(showArchived);
   const updateAccount = useUpdateAccount();
   const deleteAccount = useDeleteAccount();
@@ -51,12 +55,20 @@ export function AccountsPage() {
           <div className="min-w-0">
             <CardTitle>{t("nav.accounts")}</CardTitle>
             <p
-              className="mt-1.5 text-2xl font-semibold tabular-nums sm:text-[28px]"
+              className="mt-1.5 flex items-center gap-2 text-2xl font-semibold tabular-nums sm:text-[28px]"
               // Negative reads as danger, the same rule each row's own
               // balance follows in AccountList.
               style={{ color: totals.total < 0 ? "var(--danger)" : "var(--text-primary)" }}
             >
-              {isLoading ? "…" : formatCurrencyExact(totals.total)}
+              {isLoading ? "…" : maskAmount(formatCurrencyExact(totals.total), hidden)}
+              <button
+                type="button"
+                aria-label={hidden ? t("account.showBalance") : t("account.hideBalance")}
+                onClick={() => setHidden((previous) => !previous)}
+                className="text-text-muted transition-colors hover:text-text-primary"
+              >
+                {hidden ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
             </p>
             <p className="mt-1 text-xs text-text-muted">{t("account.totalActiveCaption")}</p>
             {totals.currencies.length > 1 && (
@@ -91,6 +103,7 @@ export function AccountsPage() {
               onEdit={openEditModal}
               onToggleArchived={handleToggleArchived}
               onDelete={handleDelete}
+              hidden={hidden}
             />
           )}
         </CardContent>

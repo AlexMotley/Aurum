@@ -1,5 +1,5 @@
 import { Archive, ArchiveRestore, Banknote, CreditCard, Package, Pencil, PiggyBank, TrendingUp, Trash2, Wallet, type LucideIcon } from "lucide-react";
-import { formatCurrencyExact } from "@/lib/format";
+import { formatCurrencyExact, maskAmount } from "@/lib/format";
 import { useTranslation, type TranslationKey } from "@/lib/i18n";
 import type { Account, AccountType, AccountWithBalance } from "@/types";
 
@@ -8,6 +8,10 @@ interface AccountListProps {
   onEdit: (account: Account) => void;
   onToggleArchived: (account: AccountWithBalance) => void;
   onDelete: (account: AccountWithBalance) => void;
+  /** Masks every balance, not just the total above the list — nine visible
+   * balances add up to the total anyone was trying to keep off the screen.
+   * Same reasoning (and same maskAmount) as the Crypto section. */
+  hidden: boolean;
 }
 
 const TYPE_ICONS: Record<AccountType, LucideIcon> = {
@@ -20,7 +24,7 @@ const TYPE_ICONS: Record<AccountType, LucideIcon> = {
   other: Package,
 };
 
-export function AccountList({ items, onEdit, onToggleArchived, onDelete }: AccountListProps) {
+export function AccountList({ items, onEdit, onToggleArchived, onDelete, hidden }: AccountListProps) {
   const { t } = useTranslation();
 
   if (items.length === 0) {
@@ -55,7 +59,10 @@ export function AccountList({ items, onEdit, onToggleArchived, onDelete }: Accou
               className="shrink-0 text-sm font-medium tabular-nums"
               style={{ color: balance < 0 ? "var(--danger)" : "var(--text-primary)" }}
             >
-              {formatCurrencyExact(balance)}
+              {/* The colour stays even while masked, matching how the
+                  Crypto tables treat a masked profit/loss: the figure is
+                  what's private, not the direction. */}
+              {maskAmount(formatCurrencyExact(balance), hidden)}
             </span>
             <span className="flex shrink-0 gap-1">
               <button
