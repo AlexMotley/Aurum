@@ -1,9 +1,12 @@
-import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Area, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Activity, ArrowDown, ArrowUp } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { RangeSelector } from "@/components/layout/RangeSelector";
 import { formatCurrency, formatSignedCurrency, getIntlLocale } from "@/lib/format";
 import { useTranslation } from "@/lib/i18n";
+import { centeredMovingAverage, trendWindowDays } from "@/lib/trendLine";
+import { cn } from "@/lib/utils";
 import type { NetWorthRange, NetWorthSummary } from "@/types";
 
 interface NetWorthChartProps {
@@ -53,8 +56,24 @@ function ChartTooltip({ active, payload }: { active?: boolean; payload?: Array<{
 export function NetWorthChart({ summary, isLoading, range, onRangeChange }: NetWorthChartProps) {
   const { t } = useTranslation();
   const isPositive = summary ? Number(summary.change_amount) >= 0 : true;
-  const trendColor = isPositive ? "var(--success)" : "var(--danger)";
-  const chartData = summary?.series.map((point) => ({ date: point.date, value: Number(point.value) })) ?? [];
+  const areaColor = isPositive ? "var(--success)" : "var(--danger)";
+  // On by default: the smoothed curve is how the chart's shape is meant to
+  // be read, and the raw daily line stays underneath it either way.
+  const [showTrend, setShowTrend] = useState(true);
+  // Derived from how many points are actually plotted, not from the range
+  // label: "all" grows as history accumulates (see trendWindowDays).
+  const windowDays = trendWindowDays(summary?.series.length ?? 0);
+
+  // The smoothing runs over the whole series on every range change, so it
+  // is memoised on the two things it depends on. summary.series keeps its
+  // identity between renders (it comes straight from the query cache), so
+  // this really does recompute only when the data or the window changes.
+  const chartData = useMemo(() => {
+    const points = summary?.series ?? [];
+    const values = points.map((point) => Number(point.value));
+    const trend = centeredMovingAverage(values, windowDays);
+    return points.map((point, index) => ({ date: point.date, value: values[index], trend: trend[index] }));
+  }, [summary?.series, windowDays]);
   const yearTicks = computeYearTicks(chartData.map((point) => point.date));
 
   return (
@@ -68,7 +87,7 @@ export function NetWorthChart({ summary, isLoading, range, onRangeChange }: NetW
           {summary && (
             <p
               className="mt-1 flex items-center gap-1 text-sm font-medium"
-              style={{ color: trendColor }}
+              style={{ color: areaColor }}
             >
               {isPositive ? <ArrowUp size={14} /> : <ArrowDown size={14} />}
               {formatSignedCurrency(summary.change_amount)}
@@ -77,7 +96,25 @@ export function NetWorthChart({ summary, isLoading, range, onRangeChange }: NetW
             </p>
           )}
         </div>
-        <RangeSelector value={range} onChange={onRangeChange} />
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => setShowTrend((previous) => !previous)}
+            aria-pressed={showTrend}
+            // The title spells out what the dashed line actually is — the
+            // window changes with the range, and a curve whose smoothing is
+            // invisible invites being read as data.
+            title={t("netWorth.trendHint", { days: windowDays })}
+            className={cn(
+              "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs font-medium transition-colors",
+              showTrend ? "bg-surface-2 text-text-primary" : "bg-surface-1 text-text-muted hover:text-text-primary"
+            )}
+          >
+            <Activity size={13} />
+            {t("netWorth.trendToggle")}
+          </button>
+          <RangeSelector value={range} onChange={onRangeChange} />
+        </div>
       </CardHeader>
       <CardContent>
         <div className="h-56 w-full sm:h-64">
@@ -87,11 +124,14 @@ export function NetWorthChart({ summary, isLoading, range, onRangeChange }: NetW
             </div>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={chartData} margin={{ top: 8, right: 4, bottom: 0, left: 4 }}>
+              {/* ComposedChart, not AreaChart: recharts only accepts a
+                  <Line> alongside an <Area> in a composed one. Everything
+                  else about the area is unchanged. */}
+              <ComposedChart data={chartData} margin={{ top: 8, right: 4, bottom: 0, left: 4 }}>
                 <defs>
                   <linearGradient id="netWorthFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={trendColor} stopOpacity={0.18} />
-                    <stop offset="100%" stopColor={trendColor} stopOpacity={0} />
+                    <stop offset="0%" stopColor={areaColor} stopOpacity={0.18} />
+                    <stop offset="100%" stopColor={areaColor} stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <YAxis hide domain={["auto", "auto"]} />
@@ -111,13 +151,29 @@ export function NetWorthChart({ summary, isLoading, range, onRangeChange }: NetW
                 <Area
                   type="monotone"
                   dataKey="value"
-                  stroke={trendColor}
+                  stroke={areaColor}
                   strokeWidth={2}
                   fill="url(#netWorthFill)"
                   isAnimationActive={false}
                   activeDot={{ r: 4, strokeWidth: 0 }}
                 />
-              </AreaChart>
+                {/* Drawn after the area so it sits on top, and in muted grey
+                    rather than a third status colour — the area is already
+                    green or red for the period's direction. Dashed so it
+                    never passes for recorded data. */}
+                {showTrend && (
+                  <Line
+                    type="monotone"
+                    dataKey="trend"
+                    stroke="var(--text-muted)"
+                    strokeWidth={1.5}
+                    strokeDasharray="4 3"
+                    dot={false}
+                    activeDot={false}
+                    isAnimationActive={false}
+                  />
+                )}
+              </ComposedChart>
             </ResponsiveContainer>
           )}
         </div>

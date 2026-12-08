@@ -115,6 +115,8 @@ const ru = {
 
   "netWorth.periodSuffix": "за период",
   "netWorth.noChartData": "Пока нет данных для графика.",
+  "netWorth.trendToggle": "Тренд",
+  "netWorth.trendHint": "Скользящее среднее за {{days}} дн.",
   "netWorth.assetsTitlePrefix": "Активы",
   "netWorth.myAssetsTitle": "Мои активы",
   "netWorth.confirmDeleteAsset": "Удалить актив «{{name}}»?",
@@ -695,6 +697,8 @@ const en: Record<keyof typeof ru, string> = {
 
   "netWorth.periodSuffix": "over period",
   "netWorth.noChartData": "No data for the chart yet.",
+  "netWorth.trendToggle": "Trend",
+  "netWorth.trendHint": "{{days}}-day moving average",
   "netWorth.assetsTitlePrefix": "Assets",
   "netWorth.myAssetsTitle": "My assets",
   "netWorth.confirmDeleteAsset": "Delete asset “{{name}}”?",
