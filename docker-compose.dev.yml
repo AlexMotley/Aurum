@@ -1,0 +1,43 @@
+# Development overlay — the backend runs straight from ./backend on the host
+# instead of from the copy baked into the image, so a code change takes
+# effect without `docker compose build`. Measured on this machine, that is
+# ~15s off every backend edit (4.7s to rebuild the COPY layer, 10.5s to
+# recreate the container), and the test suite stops needing a rebuild at all.
+#
+# Turn it on once, with a symlink:
+#
+#   ln -s docker-compose.dev.yml docker-compose.override.yml
+#
+# Compose loads docker-compose.override.yml by itself, so there are no -f
+# flags to remember afterwards — plain `docker compose up -d backend` picks
+# this up. .gitignore already ignores that name, which is why the symlink is
+# what switches dev mode on and not this file: this file stays tracked and
+# reviewable, while whether it is active stays a local decision. Delete the
+# symlink to go back to the immutable image.
+#
+# An explicit -f (as the TLS overlay's own command uses) suppresses the
+# automatic override, so a production run is unaffected either way.
+#
+# Deliberately not part of the default stack: a self-hosted install should
+# run the baked image, where the code cannot be altered from the host and no
+# reloader is watching the filesystem.
+services:
+  backend:
+    volumes:
+      # Read-only. Nothing writes to /app — PYTHONDONTWRITEBYTECODE is set in
+      # the image, there are no uploads and no local cache — and the
+      # container's uid 10001 could not write into a host tree owned by uid
+      # 1000 regardless. Saying :ro makes that a rule instead of an accident,
+      # so a stray process can't scribble into the working copy.
+      - ./backend:/app:ro
+    environment:
+      # pytest would otherwise try to create .pytest_cache inside the
+      # read-only mount. The suite now runs against the host's files, so
+      # editing a test no longer needs an image rebuild — the one real pain
+      # point in backend/tests/README.md.
+      PYTEST_ADDOPTS: -p no:cacheprovider
+    # Same two steps as the image's own CMD, plus --reload: watchfiles (part
+    # of uvicorn[standard], already installed) restarts the app on save.
+    # Migrations still run first, so a new revision is applied on restart
+    # exactly as in production.
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
