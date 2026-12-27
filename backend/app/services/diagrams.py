@@ -64,10 +64,16 @@ def _metric_column(metric: WidgetMetric):
 
 
 async def _points_for_category(
-    session: AsyncSession, *, transaction_type: TransactionType, metric: WidgetMetric, start: date_ | None, end: date_ | None
+    session: AsyncSession,
+    *,
+    transaction_type: TransactionType,
+    metric: WidgetMetric,
+    start: date_ | None,
+    end: date_ | None,
+    account_id: int | None,
 ) -> list[DiagramPoint]:
     rows = await rollup_spending_by_top_level_category(
-        session, transaction_type=transaction_type, start_date=start, end_date=end
+        session, transaction_type=transaction_type, start_date=start, end_date=end, account_id=account_id
     )
     return [
         DiagramPoint(
@@ -80,10 +86,16 @@ async def _points_for_category(
 
 
 async def _points_for_subcategory(
-    session: AsyncSession, *, transaction_type: TransactionType, metric: WidgetMetric, start: date_ | None, end: date_ | None
+    session: AsyncSession,
+    *,
+    transaction_type: TransactionType,
+    metric: WidgetMetric,
+    start: date_ | None,
+    end: date_ | None,
+    account_id: int | None,
 ) -> list[DiagramPoint]:
     contributions = await raw_category_contributions(
-        session, transaction_type=transaction_type, start_date=start, end_date=end
+        session, transaction_type=transaction_type, start_date=start, end_date=end, account_id=account_id
     )
     if not contributions:
         return []
@@ -234,12 +246,22 @@ class Diagram(ABC):
         if self.dimension == WidgetDimension.CATEGORY:
             assert self.transaction_type is not None
             return await _points_for_category(
-                session, transaction_type=self.transaction_type, metric=self.metric, start=self.start, end=self.end
+                session,
+                transaction_type=self.transaction_type,
+                metric=self.metric,
+                start=self.start,
+                end=self.end,
+                account_id=self.account_id,
             )
         if self.dimension == WidgetDimension.SUBCATEGORY:
             assert self.transaction_type is not None
             return await _points_for_subcategory(
-                session, transaction_type=self.transaction_type, metric=self.metric, start=self.start, end=self.end
+                session,
+                transaction_type=self.transaction_type,
+                metric=self.metric,
+                start=self.start,
+                end=self.end,
+                account_id=self.account_id,
             )
         if self.dimension == WidgetDimension.ACCOUNT:
             assert self.transaction_type is not None

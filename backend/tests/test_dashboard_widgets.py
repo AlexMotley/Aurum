@@ -1,6 +1,8 @@
-"""Rearranging Dashboard widgets: PUT /api/dashboard/widgets/order."""
+"""Dashboard widgets: what they show, and rearranging them."""
 import pytest
 from httpx import AsyncClient
+
+from tests.helpers import money, txn_payload
 
 WIDGETS = "/dashboard/widgets"
 ORDER = f"{WIDGETS}/order"
@@ -73,3 +75,29 @@ async def test_stale_list_is_refused_and_changes_nothing(client: AsyncClient, ca
 
     assert response.status_code == 409, response.text
     assert await _listed(client) == before
+
+
+@pytest.mark.parametrize("dimension", ["category", "subcategory"])
+async def test_category_breakdown_respects_the_account_filter(
+    client: AsyncClient, account_id: int, categories: dict[str, dict], dimension: str
+):
+    other = (await client.post("/accounts", json={"name": "Other", "type": "cash"})).json()["id"]
+    groceries = categories["Groceries"]["id"]
+    for account, amount in ((account_id, "10.00"), (other, "500.00")):
+        created = await client.post("/transactions", json=txn_payload(account, category_id=groceries, amount=amount))
+        assert created.status_code == 201, created.text
+
+    response = await client.post(
+        f"{WIDGETS}?year=2026&month=1",
+        json={
+            "type": "bar",
+            "title": "One account",
+            "dimension": dimension,
+            "metric": "sum",
+            "transaction_type": "expense",
+            "account_id": account_id,
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    assert [money(point["value"]) for point in response.json()["data"]["points"]] == [money("10.00")]

@@ -68,6 +68,7 @@ async def raw_category_contributions(
     start_date: date_ | None,
     end_date: date_ | None,
     tag_id: int | None = None,
+    account_id: int | None = None,
 ) -> list[tuple[int, int, Decimal]]:
     """(transaction_id, category_id, amount) for every category a
     transaction of this type/date-range contributed to. A plain transaction
@@ -79,7 +80,8 @@ async def raw_category_contributions(
     `tag_id` narrows this to transactions carrying that tag. It filters
     whole transactions, not split lines: a tag belongs to the transaction,
     so a tagged split contributes every one of its lines, exactly as an
-    untagged one would.
+    untagged one would. `account_id` narrows it to one account's
+    transactions.
 
     Public (not just used by rollup_spending_by_top_level_category below):
     services/diagrams.py's SUBCATEGORY dimension wants these leaf-level
@@ -105,6 +107,9 @@ async def raw_category_contributions(
         # transaction carrying several tags and double its amount.
         plain_stmt = plain_stmt.where(Transaction.tags.any(Tag.id == tag_id))
         split_stmt = split_stmt.where(Transaction.tags.any(Tag.id == tag_id))
+    if account_id is not None:
+        plain_stmt = plain_stmt.where(Transaction.account_id == account_id)
+        split_stmt = split_stmt.where(Transaction.account_id == account_id)
 
     plain_rows = (await session.execute(plain_stmt)).all()
     split_rows = (await session.execute(split_stmt)).all()
@@ -118,17 +123,20 @@ async def rollup_spending_by_top_level_category(
     start_date: date_ | None = None,
     end_date: date_ | None = None,
     tag_id: int | None = None,
+    account_id: int | None = None,
 ) -> list[CategoryRollupItem]:
     """Every top-level category's total for the period, sorted by amount
     desc (category sort_order as tiebreak — same order the SQL-only version
     used to produce). `tag_id` narrows it to one tag's transactions, which
-    turns the ranking into "which categories this tag cost the most in"."""
+    turns the ranking into "which categories this tag cost the most in";
+    `account_id` narrows it to one account's."""
     contributions = await raw_category_contributions(
         session,
         transaction_type=transaction_type,
         start_date=start_date,
         end_date=end_date,
         tag_id=tag_id,
+        account_id=account_id,
     )
     if not contributions:
         return []
