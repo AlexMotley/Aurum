@@ -41,6 +41,12 @@ class DashboardWidgetCreate(DashboardWidgetFields):
     pass
 
 
+class DashboardWidgetOrder(BaseModel):
+    """The whole Dashboard order at once: every widget id, first to last."""
+
+    widget_ids: list[int]
+
+
 class DashboardWidgetRead(DashboardWidgetFields):
     """Built explicitly in the service (not via model_validate on the ORM
     row) — `data` isn't a column, it's the Diagram's freshly computed output,

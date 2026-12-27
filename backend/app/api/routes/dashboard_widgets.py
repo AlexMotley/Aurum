@@ -4,12 +4,18 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session
-from app.schemas.dashboard_widget import DashboardWidgetCreate, DashboardWidgetRead, WidgetTypeManifestEntry
+from app.schemas.dashboard_widget import (
+    DashboardWidgetCreate,
+    DashboardWidgetOrder,
+    DashboardWidgetRead,
+    WidgetTypeManifestEntry,
+)
 from app.services.dashboard_widget_service import (
     create_widget,
     delete_widget,
     list_widget_types,
     list_widgets,
+    reorder_widgets,
     update_widget,
 )
 
@@ -47,6 +53,13 @@ async def add_widget(
     session: AsyncSession = Depends(get_session),
 ) -> DashboardWidgetRead:
     return await create_widget(session, payload, year, month, start_date, end_date)
+
+
+@router.put("/order", status_code=204)
+async def set_widget_order(payload: DashboardWidgetOrder, session: AsyncSession = Depends(get_session)) -> None:
+    """Replaces the order wholesale. No body comes back: the widgets' data
+    doesn't depend on their order, so there is nothing to recompute."""
+    await reorder_widgets(session, payload.widget_ids)
 
 
 @router.patch("/{widget_id}", response_model=DashboardWidgetRead)

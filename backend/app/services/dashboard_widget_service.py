@@ -173,6 +173,28 @@ async def update_widget(
     return await _to_read(session, widget, start, end)
 
 
+async def reorder_widgets(session: AsyncSession, widget_ids: list[int]) -> None:
+    """Renumbers every widget 1..N to match `widget_ids`.
+
+    The list has to name each existing widget exactly once. Anything else
+    means the client arranged a stale set (a widget was added or removed in
+    another tab), and writing it would leave gaps or tied positions, so it's
+    refused as a whole. The rows are locked so two simultaneous reorders
+    can't interleave into a mix of both."""
+    widgets = (
+        (await session.execute(select(DashboardWidget).order_by(DashboardWidget.id).with_for_update()))
+        .scalars()
+        .all()
+    )
+    if sorted(widget_ids) != [widget.id for widget in widgets]:
+        raise HTTPException(status_code=409, detail="Widget list is out of date")
+
+    positions = {widget_id: position for position, widget_id in enumerate(widget_ids, start=1)}
+    for widget in widgets:
+        widget.sort_order = positions[widget.id]
+    await session.commit()
+
+
 async def delete_widget(session: AsyncSession, widget_id: int) -> None:
     widget = await session.get(DashboardWidget, widget_id)
     if widget is None:

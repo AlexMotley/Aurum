@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { ArrowUpDown, Plus } from "lucide-react";
 import { DateRangeCalendar } from "@/components/layout/DateRangeCalendar";
 import { MonthSelector } from "@/components/layout/MonthSelector";
 import { YearSelector } from "@/components/layout/YearSelector";
@@ -10,6 +10,7 @@ import { IncomeByCategoryCard } from "@/components/dashboard/IncomeByCategoryCar
 import { RecentTransactionsCard } from "@/components/dashboard/RecentTransactionsCard";
 import { DashboardWidgetCard } from "@/components/dashboard/DashboardWidgetCard";
 import { AddWidgetModal } from "@/components/dashboard/AddWidgetModal";
+import { WidgetOrderEditor } from "@/components/dashboard/WidgetOrderEditor";
 import { AlertBanner } from "@/components/insights/AlertBanner";
 import { useDashboardSummary } from "@/hooks/useDashboard";
 import { EMPTY_DAY_RANGE, monthOfIso, type DayRange } from "@/lib/dateRange";
@@ -49,6 +50,7 @@ export function DashboardPage() {
   const [editingWidget, setEditingWidget] = useState<DashboardWidget | null>(null);
   const { data: widgets } = useDashboardWidgets(year, month, dayRange);
   const deleteWidget = useDeleteDashboardWidget();
+  const [isReordering, setIsReordering] = useState(false);
 
   // Picking a month or a year means "show me that whole period", which is
   // exactly what an active day range contradicts.
@@ -142,17 +144,32 @@ export function DashboardPage() {
 
       <IncomeByCategoryCard items={data?.income_by_category ?? []} />
 
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-text-muted">
           {t("dashboard.widgets.sectionTitle")}
         </h2>
-        <Button variant="secondary" onClick={openCreateWidgetModal}>
-          <Plus size={16} />
-          {t("dashboard.widgets.addButton")}
-        </Button>
+        {/* Hidden while rearranging: the editor has its own Done/Cancel. */}
+        {!isReordering && (
+          <div className="flex flex-wrap gap-2">
+            {widgets && widgets.length > 1 && (
+              <Button variant="secondary" onClick={() => setIsReordering(true)}>
+                <ArrowUpDown size={16} />
+                {t("dashboard.widgets.reorder.button")}
+              </Button>
+            )}
+            <Button variant="secondary" onClick={openCreateWidgetModal}>
+              <Plus size={16} />
+              {t("dashboard.widgets.addButton")}
+            </Button>
+          </div>
+        )}
       </div>
 
-      {widgets && widgets.length > 0 && (
+      {/* Stays mounted while another period's widgets load, so switching
+          months mid-edit doesn't throw the unsaved order away. */}
+      {isReordering && <WidgetOrderEditor widgets={widgets ?? []} onClose={() => setIsReordering(false)} />}
+
+      {!isReordering && widgets && widgets.length > 0 && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {widgets.map((widget) => (
             <DashboardWidgetCard

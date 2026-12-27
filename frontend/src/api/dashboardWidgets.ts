@@ -28,6 +28,11 @@ export function updateDashboardWidget(
   return api.patch<DashboardWidget>(`/dashboard/widgets/${id}?${periodQuery(year, month, range)}`, input);
 }
 
+/** Every widget id, first to last. 409 if the list is out of date. */
+export function reorderDashboardWidgets(widgetIds: number[]) {
+  return api.put<void>("/dashboard/widgets/order", { widget_ids: widgetIds });
+}
+
 export function deleteDashboardWidget(id: number) {
   return api.delete<void>(`/dashboard/widgets/${id}`);
 }

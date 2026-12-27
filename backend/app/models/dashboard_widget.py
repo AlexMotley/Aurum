@@ -40,7 +40,8 @@ class DashboardWidget(Base, TimestampMixin):
     # doesn't take the widget down with it, only drops that one filter.
     account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id", ondelete="SET NULL"), nullable=True)
     # Display order in the "Add widget" grid — assigned as max(sort_order)+1
-    # at creation time (see services/dashboard_widget_service.py).
+    # at creation time, renumbered 1..N when the user rearranges the widgets
+    # (see services/dashboard_widget_service.py).
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
     account: Mapped["Account | None"] = relationship()
