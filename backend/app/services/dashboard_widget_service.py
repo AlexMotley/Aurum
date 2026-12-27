@@ -10,17 +10,18 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.account import Account
-from app.models.dashboard_widget import DashboardWidget
+from app.models.category import Category
+from app.models.dashboard_widget import DashboardWidget, DashboardWidgetSeries
 from app.models.enums import WidgetType
 from app.services.period import resolve_period
 from app.schemas.dashboard_widget import (
     DashboardWidgetCreate,
     DashboardWidgetRead,
-    DiagramDataRead,
     DiagramPointRead,
+    WidgetSeriesRead,
     WidgetTypeManifestEntry,
 )
-from app.services.diagrams import DIAGRAM_REGISTRY, Diagram
+from app.services.diagrams import DIAGRAM_REGISTRY, Diagram, SeriesSpec
 
 
 def list_widget_types() -> list[WidgetTypeManifestEntry]:
@@ -30,19 +31,29 @@ def list_widget_types() -> list[WidgetTypeManifestEntry]:
             allowed_dimensions=diagram_cls.allowed_dimensions,
             allowed_metrics=diagram_cls.allowed_metrics,
             needs_granularity=diagram_cls.type == WidgetType.LINE,
+            max_series=diagram_cls.max_series,
         )
         for diagram_cls in DIAGRAM_REGISTRY.values()
     ]
 
 
-def _build_diagram(widget_type: WidgetType, fields: dict, start: date_ | None, end: date_ | None) -> Diagram:
-    diagram_cls = DIAGRAM_REGISTRY[widget_type]
-    return diagram_cls(
-        dimension=fields["dimension"],
-        metric=fields["metric"],
-        transaction_type=fields["transaction_type"],
-        granularity=fields["granularity"],
-        account_id=fields["account_id"],
+def _build_diagram(
+    config: DashboardWidget | DashboardWidgetCreate, start: date_ | None = None, end: date_ | None = None
+) -> Diagram:
+    """Works off a stored widget and an incoming payload alike — both spell
+    the config with the same field names."""
+    return DIAGRAM_REGISTRY[config.type](
+        dimension=config.dimension,
+        granularity=config.granularity,
+        series=[
+            SeriesSpec(
+                metric=series.metric,
+                transaction_type=series.transaction_type,
+                account_id=series.account_id,
+                category_id=series.category_id,
+            )
+            for series in config.series
+        ],
         start=start,
         end=end,
     )
@@ -50,49 +61,30 @@ def _build_diagram(widget_type: WidgetType, fields: dict, start: date_ | None, e
 
 def _validate_widget_config(payload: DashboardWidgetCreate) -> None:
     try:
-        _build_diagram(
-            payload.type,
-            {
-                "dimension": payload.dimension,
-                "metric": payload.metric,
-                "transaction_type": payload.transaction_type,
-                "granularity": payload.granularity,
-                "account_id": payload.account_id,
-            },
-            start=None,
-            end=None,
-        )
+        _build_diagram(payload)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 async def _to_read(session: AsyncSession, widget: DashboardWidget, start: date_, end: date_) -> DashboardWidgetRead:
-    diagram = _build_diagram(
-        widget.type,
-        {
-            "dimension": widget.dimension,
-            "metric": widget.metric,
-            "transaction_type": widget.transaction_type,
-            "granularity": widget.granularity,
-            "account_id": widget.account_id,
-        },
-        start=start,
-        end=end,
-    )
-    data = await diagram.fetch(session)
+    points_by_series = await _build_diagram(widget, start, end).fetch(session)
     return DashboardWidgetRead(
         id=widget.id,
         type=widget.type,
         title=widget.title,
         dimension=widget.dimension,
-        metric=widget.metric,
-        transaction_type=widget.transaction_type,
         granularity=widget.granularity,
-        account_id=widget.account_id,
         sort_order=widget.sort_order,
-        data=DiagramDataRead(
-            points=[DiagramPointRead(label=p.label, value=p.value, color=p.color) for p in data.points]
-        ),
+        series=[
+            WidgetSeriesRead(
+                metric=series.metric,
+                transaction_type=series.transaction_type,
+                account_id=series.account_id,
+                category_id=series.category_id,
+                points=[DiagramPointRead(label=p.label, value=p.value, color=p.color) for p in points],
+            )
+            for series, points in zip(widget.series, points_by_series, strict=True)
+        ],
     )
 
 
@@ -114,20 +106,31 @@ async def list_widgets(
     return [await _to_read(session, widget, start, end) for widget in rows]
 
 
-async def _validate_and_check_account(session: AsyncSession, payload: DashboardWidgetCreate) -> None:
+async def _validate_payload(session: AsyncSession, payload: DashboardWidgetCreate) -> None:
     _validate_widget_config(payload)
-    if payload.account_id is not None and await session.get(Account, payload.account_id) is None:
-        raise HTTPException(status_code=400, detail="Account not found")
+    for series in payload.series:
+        if series.account_id is not None and await session.get(Account, series.account_id) is None:
+            raise HTTPException(status_code=400, detail="Account not found")
+        if series.category_id is not None:
+            category = await session.get(Category, series.category_id)
+            if category is None:
+                raise HTTPException(status_code=400, detail="Category not found")
+            # An expense series over an income category could only ever be a
+            # flat zero line.
+            if series.transaction_type is None or category.kind.value != series.transaction_type.value:
+                raise HTTPException(status_code=400, detail="Category kind must match the series' transaction type")
 
 
 def _apply_fields(widget: DashboardWidget, payload: DashboardWidgetCreate) -> None:
     widget.type = payload.type
     widget.title = payload.title
     widget.dimension = payload.dimension
-    widget.metric = payload.metric
-    widget.transaction_type = payload.transaction_type
     widget.granularity = payload.granularity
-    widget.account_id = payload.account_id
+    # Replaced wholesale (delete-orphan drops the old rows): nothing refers
+    # to a series by id, so there is nothing to preserve by matching them up.
+    widget.series = [
+        DashboardWidgetSeries(position=position, **series.model_dump()) for position, series in enumerate(payload.series)
+    ]
 
 
 async def create_widget(
@@ -138,7 +141,7 @@ async def create_widget(
     start_date: date_ | None = None,
     end_date: date_ | None = None,
 ) -> DashboardWidgetRead:
-    await _validate_and_check_account(session, payload)
+    await _validate_payload(session, payload)
 
     max_sort_order = (await session.execute(select(func.max(DashboardWidget.sort_order)))).scalar_one()
     widget = DashboardWidget(sort_order=(max_sort_order or 0) + 1)
@@ -163,7 +166,7 @@ async def update_widget(
     widget = await session.get(DashboardWidget, widget_id)
     if widget is None:
         raise HTTPException(status_code=404, detail="Widget not found")
-    await _validate_and_check_account(session, payload)
+    await _validate_payload(session, payload)
 
     _apply_fields(widget, payload)
     await session.commit()

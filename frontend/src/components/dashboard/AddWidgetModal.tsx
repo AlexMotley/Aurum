@@ -1,9 +1,14 @@
 import { useEffect, useState } from "react";
-import { BarChart3, LineChart as LineChartIcon, PieChart as PieChartIcon, type LucideIcon } from "lucide-react";
+import { BarChart3, LineChart as LineChartIcon, PieChart as PieChartIcon, Plus, X, type LucideIcon } from "lucide-react";
 import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { Input, Label, Select } from "@/components/ui/Input";
-import { useAccounts } from "@/hooks/useAccounts";
+import {
+  EMPTY_SERIES,
+  toSeriesDraft,
+  WidgetSeriesFields,
+  type SeriesDraft,
+} from "@/components/dashboard/WidgetSeriesFields";
 import { useCreateDashboardWidget, useUpdateDashboardWidget, useWidgetTypes } from "@/hooks/useDashboardWidgets";
 import { useTranslation, type TranslationKey } from "@/lib/i18n";
 import type { DayRange } from "@/lib/dateRange";
@@ -13,7 +18,6 @@ import type {
   TransactionType,
   WidgetDimension,
   WidgetGranularity,
-  WidgetMetric,
   WidgetType,
 } from "@/types";
 
@@ -37,10 +41,9 @@ const EMPTY_FORM = {
   chartType: null as WidgetType | null,
   title: "",
   dimension: "" as WidgetDimension | "",
-  metric: "" as WidgetMetric | "",
-  transactionType: "" as TransactionType | "",
   granularity: "" as WidgetGranularity | "",
-  accountId: "",
+  // Always at least one; only a line widget can grow it.
+  series: [EMPTY_SERIES] as SeriesDraft[],
 };
 
 /** Progressive disclosure, not a literal multi-step wizard: pick a chart
@@ -54,7 +57,6 @@ const EMPTY_FORM = {
 export function AddWidgetModal({ open, onClose, year, month, dayRange, widget }: AddWidgetModalProps) {
   const { t } = useTranslation();
   const { data: widgetTypes } = useWidgetTypes();
-  const { data: accounts } = useAccounts();
   const createWidget = useCreateDashboardWidget(year, month, dayRange);
   const updateWidget = useUpdateDashboardWidget(year, month, dayRange);
   const isSaving = createWidget.isPending || updateWidget.isPending;
@@ -62,10 +64,8 @@ export function AddWidgetModal({ open, onClose, year, month, dayRange, widget }:
   const [chartType, setChartType] = useState(EMPTY_FORM.chartType);
   const [title, setTitle] = useState(EMPTY_FORM.title);
   const [dimension, setDimension] = useState(EMPTY_FORM.dimension);
-  const [metric, setMetric] = useState(EMPTY_FORM.metric);
-  const [transactionType, setTransactionType] = useState(EMPTY_FORM.transactionType);
   const [granularity, setGranularity] = useState(EMPTY_FORM.granularity);
-  const [accountId, setAccountId] = useState(EMPTY_FORM.accountId);
+  const [series, setSeries] = useState(EMPTY_FORM.series);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -74,24 +74,26 @@ export function AddWidgetModal({ open, onClose, year, month, dayRange, widget }:
       setChartType(widget.type);
       setTitle(widget.title);
       setDimension(widget.dimension);
-      setMetric(widget.metric);
-      setTransactionType(widget.transaction_type ?? "");
       setGranularity(widget.granularity ?? "");
-      setAccountId(widget.account_id ? String(widget.account_id) : "");
+      setSeries(widget.series.map(toSeriesDraft));
     } else {
       setChartType(EMPTY_FORM.chartType);
       setTitle(EMPTY_FORM.title);
       setDimension(EMPTY_FORM.dimension);
-      setMetric(EMPTY_FORM.metric);
-      setTransactionType(EMPTY_FORM.transactionType);
       setGranularity(EMPTY_FORM.granularity);
-      setAccountId(EMPTY_FORM.accountId);
+      setSeries(EMPTY_FORM.series);
     }
     setError(null);
   }, [open, widget]);
 
   const manifest = widgetTypes?.find((entry) => entry.type === chartType);
   const needsTransactionType = dimension !== "" && dimension !== "type";
+
+  const canHaveSeveralSeries = (manifest?.max_series ?? 1) > 1;
+
+  function updateSeries(index: number, value: SeriesDraft) {
+    setSeries((current) => current.map((item, i) => (i === index ? value : item)));
+  }
 
   function handleClose() {
     onClose();
@@ -102,8 +104,10 @@ export function AddWidgetModal({ open, onClose, year, month, dayRange, widget }:
     // A dimension/metric valid for the previous type may not be valid for
     // the new one (Line only ever offers "total") — clear rather than carry
     // over a now-invalid selection.
-    setDimension("");
-    setMetric("");
+    // When there is only one possible dimension, it's picked right away.
+    const allowed = widgetTypes?.find((entry) => entry.type === type)?.allowed_dimensions ?? [];
+    setDimension(allowed.length === 1 ? allowed[0] : "");
+    setSeries(EMPTY_FORM.series);
     setGranularity("");
     setError(null);
   }
@@ -111,12 +115,12 @@ export function AddWidgetModal({ open, onClose, year, month, dayRange, widget }:
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
-    if (!chartType || !dimension || !metric) return;
+    if (!chartType || !dimension) return;
     if (!title.trim()) {
       setError(t("dashboard.widgets.errorTitle"));
       return;
     }
-    if (needsTransactionType && !transactionType) {
+    if (needsTransactionType && series.some((item) => !item.transactionType)) {
       setError(t("dashboard.widgets.errorTransactionType"));
       return;
     }
@@ -129,15 +133,28 @@ export function AddWidgetModal({ open, onClose, year, month, dayRange, widget }:
       type: chartType,
       title: title.trim(),
       dimension,
-      metric,
-      transaction_type: needsTransactionType ? (transactionType as TransactionType) : null,
       granularity: manifest?.needs_granularity ? (granularity as WidgetGranularity) : null,
-      account_id: accountId ? Number(accountId) : null,
+      // Every select above is `required`, so an unset metric can't get here.
+      series: series.flatMap((item) =>
+        item.metric
+          ? {
+              metric: item.metric,
+              transaction_type: needsTransactionType ? (item.transactionType as TransactionType) : null,
+              account_id: item.accountId ? Number(item.accountId) : null,
+              category_id: item.categoryId ? Number(item.categoryId) : null,
+            }
+          : []
+      ),
     };
-    if (widget) {
-      await updateWidget.mutateAsync({ id: widget.id, input: payload });
-    } else {
-      await createWidget.mutateAsync(payload);
+    try {
+      if (widget) {
+        await updateWidget.mutateAsync({ id: widget.id, input: payload });
+      } else {
+        await createWidget.mutateAsync(payload);
+      }
+    } catch {
+      setError(t("dashboard.widgets.errorSaving"));
+      return;
     }
     handleClose();
   }
@@ -206,44 +223,6 @@ export function AddWidgetModal({ open, onClose, year, month, dayRange, widget }:
               </Select>
             </div>
 
-            <div>
-              <Label htmlFor="widget-metric">{t("dashboard.widgets.metricLabel")}</Label>
-              <Select
-                id="widget-metric"
-                value={metric}
-                onChange={(event) => setMetric(event.target.value as WidgetMetric)}
-                required
-              >
-                <option value="" disabled>
-                  {t("dashboard.widgets.metricLabel")}
-                </option>
-                {manifest.allowed_metrics.map((m) => (
-                  <option key={m} value={m}>
-                    {t(`dashboard.widgets.metric.${m}` as TranslationKey)}
-                  </option>
-                ))}
-              </Select>
-            </div>
-
-            {needsTransactionType && (
-              <div>
-                <Label htmlFor="widget-transaction-type">{t("dashboard.widgets.transactionTypeLabel")}</Label>
-                <Select
-                  id="widget-transaction-type"
-                  value={transactionType}
-                  onChange={(event) => setTransactionType(event.target.value as TransactionType)}
-                  required
-                >
-                  <option value="" disabled>
-                    {t("dashboard.widgets.transactionTypeLabel")}
-                  </option>
-                  <option value="expense">{t("transactions.expense")}</option>
-                  <option value="income">{t("transactions.income")}</option>
-                  <option value="transfer">{t("transactions.transfer")}</option>
-                </Select>
-              </div>
-            )}
-
             {manifest.needs_granularity && (
               <div>
                 <Label htmlFor="widget-granularity">{t("dashboard.widgets.granularityLabel")}</Label>
@@ -263,18 +242,54 @@ export function AddWidgetModal({ open, onClose, year, month, dayRange, widget }:
               </div>
             )}
 
-            {accounts && accounts.length > 0 && (
-              <div>
-                <Label htmlFor="widget-account">{t("dashboard.widgets.accountFilterLabel")}</Label>
-                <Select id="widget-account" value={accountId} onChange={(event) => setAccountId(event.target.value)}>
-                  <option value="">{t("dashboard.widgets.allAccountsOption")}</option>
-                  {accounts.map((account) => (
-                    <option key={account.id} value={account.id}>
-                      {account.name}
-                    </option>
-                  ))}
-                </Select>
-              </div>
+            {series.map((item, index) => {
+              const fields = (
+                <WidgetSeriesFields
+                  key={index}
+                  idPrefix={`widget-series-${index}`}
+                  value={item}
+                  onChange={(value) => updateSeries(index, value)}
+                  allowedMetrics={manifest.allowed_metrics}
+                  needsTransactionType={needsTransactionType}
+                  showCategory={chartType === "line"}
+                />
+              );
+              // A frame and a number only help once there are several.
+              if (series.length === 1) return fields;
+              return (
+                <fieldset key={index} className="space-y-3 rounded-lg border border-border p-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium text-text-primary">
+                      {t("dashboard.widgets.series.title", { number: index + 1 })}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={t("dashboard.widgets.series.remove", { number: index + 1 })}
+                      onClick={() => setSeries((current) => current.filter((_, i) => i !== index))}
+                      className="rounded-md p-1.5 text-text-muted hover:bg-surface-2 hover:text-danger"
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+                  {fields}
+                </fieldset>
+              );
+            })}
+
+            {canHaveSeveralSeries && series.length < manifest.max_series && (
+              <Button
+                type="button"
+                variant="secondary"
+                className="w-full"
+                // Same metric as the previous one: comparing like with like is
+                // the usual reason to add a series.
+                onClick={() =>
+                  setSeries((current) => [...current, { ...EMPTY_SERIES, metric: current[current.length - 1].metric }])
+                }
+              >
+                <Plus size={16} />
+                {t("dashboard.widgets.series.add")}
+              </Button>
             )}
           </>
         )}
@@ -285,7 +300,7 @@ export function AddWidgetModal({ open, onClose, year, month, dayRange, widget }:
           <Button type="button" variant="secondary" onClick={handleClose}>
             {t("common.cancel")}
           </Button>
-          <Button type="submit" disabled={!chartType || !dimension || !metric || isSaving}>
+          <Button type="submit" disabled={!chartType || !dimension || series.some((item) => !item.metric) || isSaving}>
             {widget ? t("dashboard.widgets.saveEditButton") : t("dashboard.widgets.saveButton")}
           </Button>
         </div>

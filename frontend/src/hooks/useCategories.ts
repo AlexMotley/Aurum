@@ -14,6 +14,7 @@ function invalidateCategoryConsumers(queryClient: ReturnType<typeof useQueryClie
   queryClient.invalidateQueries({ queryKey: ["categories"] });
   queryClient.invalidateQueries({ queryKey: ["transactions"] });
   queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
+  queryClient.invalidateQueries({ queryKey: ["dashboard-widgets"] });
   queryClient.invalidateQueries({ queryKey: ["category-spending-report"] });
   queryClient.invalidateQueries({ queryKey: ["category-ranking"] });
   queryClient.invalidateQueries({ queryKey: ["budgets"] });

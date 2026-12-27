@@ -30,7 +30,7 @@ test.beforeEach(async ({ request }) => {
   for (const { id } of existing) await request.delete(`/api/dashboard/widgets/${id}`);
   for (const title of TITLES) {
     const response = await request.post("/api/dashboard/widgets", {
-      data: { type: "pie", title, dimension: "category", metric: "sum", transaction_type: "expense" },
+      data: { type: "pie", title, dimension: "category", series: [{ metric: "sum", transaction_type: "expense" }] },
     });
     expect(response.ok()).toBe(true);
   }

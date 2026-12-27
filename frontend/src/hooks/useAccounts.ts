@@ -34,6 +34,7 @@ export function useDeleteAccount() {
       // recurring transaction invalidates.
       queryClient.invalidateQueries({ queryKey: ["transactions"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-widgets"] });
       queryClient.invalidateQueries({ queryKey: ["net-worth-summary"] });
       queryClient.invalidateQueries({ queryKey: ["category-spending-report"] });
       queryClient.invalidateQueries({ queryKey: ["category-ranking"] });

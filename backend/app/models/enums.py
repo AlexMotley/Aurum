@@ -68,9 +68,8 @@ class WidgetType(str, enum.Enum):
 
 class WidgetDimension(str, enum.Enum):
     """What a widget breaks its totals down by. TOTAL means "no breakdown,
-    one line" — exclusive to WidgetType.LINE, where a per-category/account/tag
-    breakdown would mean multiple series, not supported yet (see
-    services/diagrams.py)."""
+    just the total" — exclusive to WidgetType.LINE, which compares things by
+    adding series with their own filters instead (see services/diagrams.py)."""
 
     CATEGORY = "category"
     SUBCATEGORY = "subcategory"

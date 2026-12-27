@@ -207,6 +207,7 @@ export interface WidgetTypeManifestEntry {
   allowed_dimensions: WidgetDimension[];
   allowed_metrics: WidgetMetric[];
   needs_granularity: boolean;
+  max_series: number;
 }
 
 export interface DiagramPoint {
@@ -215,27 +216,34 @@ export interface DiagramPoint {
   color: string | null;
 }
 
-export interface DashboardWidget {
-  id: number;
-  type: WidgetType;
-  title: string;
-  dimension: WidgetDimension;
+/** What one series of a widget measures. The widget itself owns the x-axis. */
+export interface WidgetSeriesInput {
   metric: WidgetMetric;
   transaction_type: TransactionType | null;
-  granularity: WidgetGranularity | null;
   account_id: number | null;
-  sort_order: number;
-  data: { points: DiagramPoint[] };
+  category_id: number | null;
 }
 
-export interface DashboardWidgetInput {
+export interface WidgetSeries extends WidgetSeriesInput {
+  points: DiagramPoint[];
+}
+
+interface DashboardWidgetFields {
   type: WidgetType;
   title: string;
   dimension: WidgetDimension;
-  metric: WidgetMetric;
-  transaction_type: TransactionType | null;
   granularity: WidgetGranularity | null;
-  account_id: number | null;
+}
+
+export interface DashboardWidget extends DashboardWidgetFields {
+  id: number;
+  sort_order: number;
+  // Never empty. Only a line widget can have more than one.
+  series: WidgetSeries[];
+}
+
+export interface DashboardWidgetInput extends DashboardWidgetFields {
+  series: WidgetSeriesInput[];
 }
 
 export type AssetClass = "investments" | "crypto" | "real_estate" | "vehicles" | "precious_metals" | "other";
