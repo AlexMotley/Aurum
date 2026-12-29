@@ -15,7 +15,7 @@ import { useTags } from "@/hooks/useTags";
 import { useAccounts } from "@/hooks/useAccounts";
 import type { TransactionSort } from "@/api/transactions";
 import { useTranslation } from "@/lib/i18n";
-import { formatDayHeading } from "@/lib/format";
+import { formatDayHeading, formatSignedCurrencyExact } from "@/lib/format";
 import { groupByDay, shouldGroupByDay, spansMultipleYears } from "@/lib/transactionGroups";
 import { cn } from "@/lib/utils";
 import { EMPTY_DAY_RANGE, monthOfIso, type DayRange } from "@/lib/dateRange";
@@ -123,6 +123,9 @@ export function TransactionsPage() {
   const items = data?.items ?? [];
   const isGrouped = shouldGroupByDay(sort);
   const dayGroups = isGrouped ? groupByDay(items) : [];
+  // Comes from the API, not summed from `items`: this page may hold only
+  // part of a day.
+  const netByDay = new Map(data?.day_totals.map((day) => [day.date, day.net]));
   // A search spans every period, so its headings need the year; inside one
   // month it would be noise.
   const showYearInHeadings = spansMultipleYears(dayGroups);
@@ -395,6 +398,15 @@ export function TransactionsPage() {
             <Card key={`${group.date}-${index}`}>
               <CardHeader>
                 <CardTitle>{formatDayHeading(group.date, showYearInHeadings)}</CardTitle>
+                {/* Deliberately muted: a reference figure, not a headline. */}
+                {netByDay.has(group.date) && (
+                  <span
+                    title={t("transactions.dayTotal")}
+                    className="shrink-0 whitespace-nowrap text-xs tabular-nums text-text-muted"
+                  >
+                    {formatSignedCurrencyExact(netByDay.get(group.date)!)}
+                  </span>
+                )}
               </CardHeader>
               <CardContent>
                 <TransactionsTable

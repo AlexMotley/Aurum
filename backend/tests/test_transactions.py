@@ -818,3 +818,45 @@ async def test_account_filter_pagination_counts_both_directions(client: AsyncCli
     resp = (await client.get("/transactions", params={"account_id": destination, "page_size": 100})).json()
     assert resp["total"] == 6
     assert len(resp["items"]) == 6
+
+
+def _nets(page: dict) -> dict[str, Decimal]:
+    return {row["date"]: money(row["net"]) for row in page["day_totals"]}
+
+
+async def test_day_total_covers_the_whole_day_across_pages(client: AsyncClient, account_id):
+    for amount in ("10.50", "20.00", "30.00"):
+        await client.post("/transactions", json=_txn(account_id, amount=amount, date="2026-03-05"))
+    await client.post("/transactions", json=_txn(account_id, type="income", amount="100.00", date="2026-03-05"))
+    await client.post("/transactions", json=_txn(account_id, amount="7.00", date="2026-03-04"))
+
+    first = (await client.get("/transactions", params={"page_size": 2, "page": 1})).json()
+    second = (await client.get("/transactions", params={"page_size": 2, "page": 2})).json()
+    third = (await client.get("/transactions", params={"page_size": 2, "page": 3})).json()
+
+    assert _nets(first) == _nets(second) == {"2026-03-05": Decimal("39.50")}
+    assert _nets(third) == {"2026-03-04": Decimal("-7.00")}
+
+
+async def test_day_total_ignores_transfers(client: AsyncClient, account_id):
+    other_id = (await client.post("/accounts", json={"name": "Other", "type": "savings"})).json()["id"]
+    transfer = {"type": "transfer", "transfer_account_id": other_id, "amount": "500.00"}
+    await client.post("/transactions", json=_txn(account_id, date="2026-03-05", **transfer))
+    await client.post("/transactions", json=_txn(account_id, date="2026-03-06", **transfer))
+    await client.post("/transactions", json=_txn(account_id, amount="15.00", date="2026-03-06"))
+
+    page = (await client.get("/transactions")).json()
+
+    assert page["total"] == 3
+    # The transfers-only day has no total at all, rather than a zero.
+    assert _nets(page) == {"2026-03-06": Decimal("-15.00")}
+
+
+async def test_day_total_follows_the_active_filters(client: AsyncClient, account_id, categories):
+    groceries, dining = categories["Groceries"]["id"], categories["Dining Out"]["id"]
+    await client.post("/transactions", json=_txn(account_id, category_id=groceries, amount="40.00", date="2026-03-05"))
+    await client.post("/transactions", json=_txn(account_id, category_id=dining, amount="25.00", date="2026-03-05"))
+
+    page = (await client.get("/transactions", params={"category_id": groceries})).json()
+
+    assert _nets(page) == {"2026-03-05": Decimal("-40.00")}

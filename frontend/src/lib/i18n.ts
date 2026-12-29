@@ -279,6 +279,7 @@ const ru = {
   "netWorth.form.saveError": "Не удалось сохранить актив. Проверьте данные и попробуйте снова.",
 
   "transactions.addButton": "Добавить",
+  "transactions.dayTotal": "Итог за день: доходы минус расходы, без переводов",
   "transactions.importButton": "Импорт CSV",
   "transactions.import.title": "Импорт транзакций из CSV",
   "transactions.import.accountLabel": "Счёт для импорта",
@@ -883,6 +884,7 @@ const en: Record<keyof typeof ru, string> = {
   "netWorth.form.saveError": "Failed to save the asset. Check the data and try again.",
 
   "transactions.addButton": "Add",
+  "transactions.dayTotal": "Day total: income minus expenses, transfers excluded",
   "transactions.importButton": "Import CSV",
   "transactions.import.title": "Import transactions from CSV",
   "transactions.import.accountLabel": "Account to import into",

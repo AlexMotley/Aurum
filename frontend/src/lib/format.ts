@@ -76,6 +76,14 @@ export function formatSignedCurrency(amount: number | string, currency: string =
   return `${sign}${formatCurrency(value, currency)}`;
 }
 
+/** formatSignedCurrency with kopecks/cents kept, for the same reason as
+ * formatCurrencyExact above. */
+export function formatSignedCurrencyExact(amount: number | string, currency: string = getCurrency()): string {
+  const value = typeof amount === "string" ? Number(amount) : amount;
+  const sign = value > 0 ? "+" : "";
+  return `${sign}${formatCurrencyExact(value, currency)}`;
+}
+
 /** "Hide balance" masking — wraps an already-formatted amount (currency,
  * quantity, whatever reveals a dollar figure) rather than reformatting it,
  * so call sites don't need a separate hidden-vs-shown branch for every

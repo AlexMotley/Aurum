@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, or_, select
+from sqlalchemy import Select, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -17,6 +17,7 @@ from app.schemas.transaction import (
     TransactionBulkCreate,
     TransactionBulkCreateResult,
     TransactionCreate,
+    TransactionDayTotal,
     TransactionPage,
     TransactionRead,
     TransactionSplitInput,
@@ -98,6 +99,24 @@ async def _build_splits(
             detail="All split categories must be the same parent category or its direct subcategories",
         )
     return [TransactionSplit(category_id=s.category_id, amount=s.amount, note=s.note) for s in splits]
+
+
+async def _day_totals(
+    session: AsyncSession, filtered_stmt: Select, days: set[date_]
+) -> list[TransactionDayTotal]:
+    """Income minus expenses for each of `days`, over every row matching
+    `filtered_stmt`'s filters rather than just the current page — otherwise a
+    day split across two pages would show a wrong total on both."""
+    if not days:
+        return []
+    net = func.sum(case((Transaction.type == TransactionType.INCOME, Transaction.amount), else_=-Transaction.amount))
+    result = await session.execute(
+        filtered_stmt.with_only_columns(Transaction.date, net)
+        .where(Transaction.date.in_(days), Transaction.type != TransactionType.TRANSFER)
+        .group_by(Transaction.date)
+        .order_by(Transaction.date)
+    )
+    return [TransactionDayTotal(date=day, net=total) for day, total in result.all()]
 
 
 @router.get("", response_model=TransactionPage)
@@ -198,7 +217,9 @@ async def list_transactions(
     result = await session.execute(stmt)
     items = list(result.scalars().all())
 
-    return TransactionPage(items=items, total=total, page=page, page_size=page_size)
+    day_totals = await _day_totals(session, count_stmt, {item.date for item in items})
+
+    return TransactionPage(items=items, total=total, page=page, page_size=page_size, day_totals=day_totals)
 
 
 @router.get("/years", response_model=list[int])

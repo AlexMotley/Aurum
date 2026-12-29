@@ -187,11 +187,21 @@ class TransactionRead(TransactionFields):
     splits: list[TransactionSplitRead] = Field(default_factory=list)
 
 
+class TransactionDayTotal(BaseModel):
+    date: date_
+    # Income minus expenses; transfers only move money between own accounts.
+    net: Decimal
+
+
 class TransactionPage(BaseModel):
     items: list[TransactionRead]
     total: int
     page: int
     page_size: int
+    # One entry per day present in `items`, covering the whole day under the
+    # active filters even when the page boundary cuts it. A day holding
+    # nothing but transfers has no entry.
+    day_totals: list[TransactionDayTotal]
 
 
 class TransactionBulkCreate(BaseModel):

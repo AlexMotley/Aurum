@@ -98,11 +98,19 @@ export interface Transaction {
   splits: TransactionSplit[];
 }
 
+export interface TransactionDayTotal {
+  date: string;
+  /** Income minus expenses, transfers excluded. */
+  net: string;
+}
+
 export interface TransactionPage {
   items: Transaction[];
   total: number;
   page: number;
   page_size: number;
+  /** Whole-day totals for the days on this page; a transfers-only day has none. */
+  day_totals: TransactionDayTotal[];
 }
 
 export interface TransactionInput {
