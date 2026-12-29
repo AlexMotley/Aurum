@@ -16,13 +16,11 @@ import type { Asset, NetWorthRange } from "@/types";
 
 export function NetWorthPage() {
   const { t } = useTranslation();
-  // Defaults to the whole history. The reason the default is a long window
-  // at all still holds: a short one can show a dip whenever spending
-  // briefly outpaces recorded income, which reads as decline even though
-  // the long-run trend is up. "all" goes further than the 5y this used to
-  // default to — it can't quietly cut off anything older, and it is the
-  // range that always has every point the data holds.
-  const [range, setRange] = useState<NetWorthRange>("all");
+  // Defaults to six months, the same window Reports opens with: recent
+  // enough to show what is going on now, and long enough that one month
+  // where spending briefly outpaced recorded income doesn't fill the chart
+  // and read as decline. Anything older is a click away under "all".
+  const [range, setRange] = useState<NetWorthRange>("6m");
   const { data: summary, isLoading: isSummaryLoading } = useNetWorthSummary(range);
   const { data: assets, isLoading: isAssetsLoading } = useAssets();
   const deleteAsset = useDeleteAsset();

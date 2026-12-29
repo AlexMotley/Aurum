@@ -37,7 +37,7 @@ export function ReportsPage() {
   // this filter intersects with the category rather than replacing it, and
   // the two pickers narrow each other down to pairs that really exist.
   const [tagId, setTagId] = useState<number | null>(null);
-  const [range, setRange] = useState<RangePreset>("all");
+  const [range, setRange] = useState<RangePreset>("6m");
   const [customRange, setCustomRange] = useState<CustomYearRange>({
     fromYear: now.getFullYear(),
     toYear: now.getFullYear(),
