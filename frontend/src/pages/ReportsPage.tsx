@@ -25,6 +25,7 @@ export function ReportsPage() {
   const now = new Date();
   const RANGE_OPTIONS: Array<{ value: RangePreset; label: string }> = [
     { value: "all", label: t("reports.rangeAll") },
+    { value: "6m", label: t("reports.range6m") },
     { value: "this_year", label: t("reports.rangeThisYear") },
     { value: "5y", label: t("reports.range5y") },
     { value: "custom", label: t("reports.rangeCustom") },

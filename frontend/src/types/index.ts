@@ -255,7 +255,7 @@ export interface DashboardWidgetInput extends DashboardWidgetFields {
 }
 
 export type AssetClass = "investments" | "crypto" | "real_estate" | "vehicles" | "precious_metals" | "other";
-export type NetWorthRange = "30d" | "90d" | "1y" | "5y" | "all";
+export type NetWorthRange = "30d" | "90d" | "6m" | "1y" | "5y" | "all";
 export type CapitalRole = "income" | "neutral" | "drain";
 export type RiskLevel = "low" | "medium" | "high";
 

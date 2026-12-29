@@ -44,7 +44,7 @@ CASH_ACCOUNT_TYPES = {
     AccountType.INVESTMENT,
 }
 
-RANGE_DAYS = {"30d": 30, "90d": 90, "1y": 365, "5y": 365 * 5}
+RANGE_DAYS = {"30d": 30, "90d": 90, "6m": 182, "1y": 365, "5y": 365 * 5}
 
 _CLASS_META: dict[str, tuple[str, str, str]] = {
     # key -> (display name, color, lucide icon). Colors follow the dataviz

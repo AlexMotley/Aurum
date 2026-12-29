@@ -12,6 +12,7 @@ export function RangeSelector({ value, onChange }: RangeSelectorProps) {
   const ranges: Array<{ value: NetWorthRange; label: string }> = [
     { value: "30d", label: "30D" },
     { value: "90d", label: "90D" },
+    { value: "6m", label: "6M" },
     { value: "1y", label: "1Y" },
     { value: "5y", label: "5Y" },
     { value: "all", label: t("common.allShort") },

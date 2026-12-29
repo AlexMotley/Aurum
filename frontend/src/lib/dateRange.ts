@@ -1,7 +1,7 @@
 /** Shared by CashFlowPage and ReportsPage over their respective
  * date-ranged endpoints. Each page lists the presets that make sense for
- * it: the month-scoped "3m"/"6m" are offered on the cash flow page, whose
- * chart is bucketed by month, and left out of Reports. */
+ * it: the month-scoped "3m"/"6m" are both offered on the cash flow page,
+ * whose chart is bucketed by month, while Reports offers only "6m". */
 export type RangePreset = "all" | "3m" | "6m" | "this_year" | "5y" | "custom";
 
 export interface CustomYearRange {

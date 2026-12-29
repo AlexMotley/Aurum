@@ -540,7 +540,7 @@ personal vehicle)
 
 **Add valuation body:** `{"value": 26500, "as_of_date": "2026-08-30"}`.
 
-**`GET /net-worth/summary`** — `?range=` one of `7d`, `30d`, `90d`, `180d`, `365d`, `all` (default
+**`GET /net-worth/summary`** — `?range=` one of `30d`, `90d`, `6m`, `1y`, `5y`, `all` (default
 `30d`):
 
 ```json
