@@ -12,7 +12,7 @@ export function CashFlowPage() {
   const { t } = useTranslation();
   const now = new Date();
   const { data: years } = useTransactionYears();
-  const [range, setRange] = useState<RangePreset>("this_year");
+  const [range, setRange] = useState<RangePreset>("6m");
   const [customRange, setCustomRange] = useState<CustomYearRange>({
     fromYear: now.getFullYear(),
     toYear: now.getFullYear(),
