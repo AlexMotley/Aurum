@@ -18,7 +18,7 @@ COMPOSE_PROD := docker compose -f docker-compose.yml
 # the same toolchain CI uses.
 FRONTEND_IMAGE := aurum-frontend-check
 
-.PHONY: help up up-backend up-prod down down-v restart build logs ps shell migrate lint test test-unit test-backend frontend-image smoke
+.PHONY: help up up-backend up-frontend up-prod down down-v restart build logs ps shell migrate lint test test-unit test-backend frontend-image smoke
 
 help: ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -29,6 +29,9 @@ up: ## Start the whole dev stack (db, backend with live reload, web)
 
 up-backend: ## Start only db + backend, with live reload
 	$(COMPOSE_DEV) up -d --build backend
+
+up-frontend: ## Rebuild and start only the frontend, without dependencies
+	$(COMPOSE_DEV) up -d --build --no-deps web
 
 up-prod: ## Start the stack the way a self-hosted install runs it (baked image)
 	$(COMPOSE_PROD) up -d --build
